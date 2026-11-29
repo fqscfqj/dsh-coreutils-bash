@@ -51,7 +51,7 @@ Supported install specs:
 | Form | Example |
 | --- | --- |
 | npm (recommended, latest) | `dsh-coreutils-bash` |
-| npm (pinned version) | `dsh-coreutils-bash@2.0.0` |
+| npm (pinned version) | `dsh-coreutils-bash@2.1.0` |
 | Local directory (absolute path) | `D:\github\dsh-coreutils-bash` |
 | GitHub repository | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -158,10 +158,10 @@ Bash commands use Bash syntax and Git Bash/MSYS2 path conventions. Microsoft Cor
 
 ## Compatibility
 
-Version 2.0.0 supports DSH `0.2.3-alpha.2` only. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. Check for a matching plugin before upgrading DSH. On an older host, pin `dsh-coreutils-bash@1.1.0`.
+Version 2.1.0 supports DSH `0.2.3-alpha.3` and compatible later `0.2.3` releases. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. Check for a matching plugin before upgrading DSH. On the previous host, pin `dsh-coreutils-bash@2.0.0`.
 
 
-For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.2`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. It compares all non-shell settings in the four presets, including ordering and Loader expressions.
+For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.3`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. It compares all non-shell settings in the four presets, including ordering and Loader expressions.
 
 ## Development
 

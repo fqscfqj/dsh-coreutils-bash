@@ -54,7 +54,7 @@ export class CoreutilsBashExecutor extends SandboxBashExecutor {
     return super.executeArgv(spec, bashCommandArgv(this.runtime(), spec.command), onStarted)
   }
 
-  // These two methods are TypeScript-private in DSH 0.2.3-alpha.2, but the
+  // These two methods are TypeScript-private in DSH 0.2.3-alpha.3, but the
   // shipped JavaScript dispatches them by name. Upstream still owns execution
   // lifecycle and sandbox result classification.
   spawnSpec(spec, argv, stdoutMaxBytes, signal) {

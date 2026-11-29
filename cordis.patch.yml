@@ -1,4 +1,4 @@
-# Web presets mirror @deepseek-ai/dsh-web-app 0.2.3-alpha.2 outside shell rows.
+# Web presets mirror @deepseek-ai/dsh-web-app 0.2.3-alpha.3 outside shell rows.
 # The Loader replaces each preset config in full. Check it with scripts/parse-patch.mjs.
 
 # Keep the root sandbox executor available for permission-presets, which mounts
@@ -72,8 +72,6 @@
             name: '@deepseek-ai/dsh-tool-bash'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -174,8 +172,8 @@
         name: '@deepseek-ai/dsh-tool-cordis'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
-      - id: tool-office
-        name: '@deepseek-ai/dsh-tool-office'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
         disabled: !!js "!ctx.get('profileContext')"
@@ -238,8 +236,6 @@
             name: '@deepseek-ai/dsh-tool-bash'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -327,12 +323,12 @@
         config:
           fetch: true
           searchTimeoutMs: 60000
-      - id: tool-executor-ptc
-        name: '@deepseek-ai/dsh-tool-executor-ptc'
+      - id: tool-registry-ptc
+        name: '@deepseek-ai/dsh-tool-registry-ptc'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
-      - id: tool-office
-        name: '@deepseek-ai/dsh-tool-office'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
       - id: tool-plugin-manager
         name: '@deepseek-ai/dsh-plugin-manager/tools'
         disabled: !!js "!ctx.get('profileContext')"
@@ -463,8 +459,6 @@
             name: '@deepseek-ai/dsh-tool-bash'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:

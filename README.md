@@ -43,7 +43,7 @@ dsh plugin add dsh-coreutils-bash
 不指定版本时安装 npm 的 `latest` 版本；需要固定版本时使用：
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.0.0
+dsh plugin add dsh-coreutils-bash@2.1.0
 ```
 
 支持的安装 spec：
@@ -158,9 +158,9 @@ Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft C
 
 ## 兼容性
 
-2.0.0 仅支持 DSH `0.2.3-alpha.2`。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。升级宿主前请确认有对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@1.1.0`。
+2.1.0 支持 DSH `0.2.3-alpha.3` 及兼容的后续 `0.2.3` 版本。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。升级宿主前请确认有对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.0.0`。
 
-升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.2` 获取目标宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
+升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.3` 获取目标宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
 
 ## 开发
 
