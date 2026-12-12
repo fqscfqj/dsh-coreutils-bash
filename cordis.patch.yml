@@ -1,4 +1,4 @@
-# Web presets mirror @deepseek-ai/dsh-web-app 0.2.3-alpha.3 outside shell rows.
+# Web presets mirror @deepseek-ai/dsh-web-app 0.3.0-rc.1 outside shell rows.
 # The Loader replaces each preset config in full. Check it with scripts/parse-patch.mjs.
 
 # Keep the root sandbox executor available for permission-presets, which mounts
@@ -185,7 +185,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: ptc
-    order: 2
+    order: 3
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -340,7 +340,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: minimal
-    order: 3
+    order: 4
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -406,7 +406,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: cordis
-    order: 4
+    order: 5
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'

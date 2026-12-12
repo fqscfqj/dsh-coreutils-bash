@@ -1,6 +1,6 @@
 {
   "name": "dsh-coreutils-bash",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": false,
   "description": "Native Bash execution on Windows backed by Microsoft Coreutils while retaining native PowerShell",
   "license": "MIT",
@@ -52,16 +52,16 @@
     "test:pwsh": "node scripts/test-pwsh.mjs"
   },
   "engines": {
-    "dsh": "^0.2.3-alpha.3"
+    "dsh": "^0.3.0-rc.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0-alpha.1",
-    "@deepseek-ai/dsh-bash-sandbox": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-pwsh-sandbox": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-terminal-bash": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-tool-pwsh": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-tool-pwsh-persistent": "0.2.3-alpha.3",
-    "@deepseek-ai/schemastery": "~3.20.0-alpha.1"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-bash-sandbox": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-pwsh-sandbox": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-terminal-bash": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tool-pwsh": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tool-pwsh-persistent": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.20.0"
   },
   "dsh": {
     "bundle": {

@@ -43,7 +43,7 @@ dsh plugin add dsh-coreutils-bash
 Without a version, this installs npm's `latest` release. To pin a version, run:
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.0.0
+dsh plugin add dsh-coreutils-bash@2.2.0
 ```
 
 Supported install specs:
@@ -115,6 +115,7 @@ Besides the same `bashPath` / `coreutilsPath` / `coreutilsBinPath` overrides:
 
 - `standard`, `ptc`, and `cordis` expose both one-shot `bash` and `pwsh`; each call starts a fresh process.
 - `minimal` exposes persistent `bash` and `pwsh`: cwd, variables, functions, and imported modules persist independently in each shell. They do not share process-local state.
+- `chat` stays exactly as the host ships it: it has no shell tools, and this bundle only rewrites the shell rows of the other four presets.
 - On Windows the official persistent terminal panel prefers `pwsh`, then `powershell`. This bundle registers a separate backend named `coreutils-bash`; it does not change the panel's preferred shell.
 
 ## Preserving PowerShell capabilities
@@ -158,10 +159,10 @@ Bash commands use Bash syntax and Git Bash/MSYS2 path conventions. Microsoft Cor
 
 ## Compatibility
 
-Version 2.1.0 supports DSH `0.2.3-alpha.3` and compatible later `0.2.3` releases. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. Check for a matching plugin before upgrading DSH. On the previous host, pin `dsh-coreutils-bash@2.0.0`.
+Version 2.2.0 supports DSH `0.3.0-rc.1` and the later `0.3.x` releases that `^0.3.0-rc.1` accepts, including the 0.3.0 release. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. A host upgrade can change the preset list — 0.3.0 adds the `chat` preset, so the `ptc`, `minimal`, and `cordis` orders this bundle mirrors shift down — which is why every DSH version needs a matching plugin version. On the previous host, pin `dsh-coreutils-bash@2.1.0` (DSH `0.2.3-alpha.3`).
 
 
-For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.3`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. It compares all non-shell settings in the four presets, including ordering and Loader expressions.
+For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@0.3.0-rc.1`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. It compares all non-shell settings in the four presets, including ordering and Loader expressions.
 
 ## Development
 

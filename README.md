@@ -43,7 +43,7 @@ dsh plugin add dsh-coreutils-bash
 不指定版本时安装 npm 的 `latest` 版本；需要固定版本时使用：
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.1.0
+dsh plugin add dsh-coreutils-bash@2.2.0
 ```
 
 支持的安装 spec：
@@ -115,6 +115,7 @@ echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version
 
 - `standard`、`ptc` 和 `cordis` 同时提供一次性 `bash` 与 `pwsh`，每次调用都是新进程。
 - `minimal` 同时提供持久 `bash` 与 `pwsh`：Bash 的 `cd`、`export`、函数和 PowerShell 的变量、函数、已导入模块各自保留；两者不共享当前目录或进程内状态。
+- `chat` 保持宿主内置版本不变：它不包含 Shell 工具，本包只改写其余四个预设的 Shell 行，不新增也不删除预设。
 - 官方持久终端面板在 Windows 上优先选择 `pwsh`、其次 `powershell`。本包另行注册类型为 `coreutils-bash` 的后端，不更改面板的首选 Shell。
 
 ## 保留 PowerShell 能力
@@ -158,9 +159,9 @@ Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft C
 
 ## 兼容性
 
-2.1.0 支持 DSH `0.2.3-alpha.3` 及兼容的后续 `0.2.3` 版本。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。升级宿主前请确认有对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.0.0`。
+2.2.0 支持 DSH `0.3.0-rc.1`，并覆盖 `^0.3.0-rc.1` 范围内的后续 `0.3.x`（含 `0.3.0` 正式版）。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。宿主升级会改动预设清单，例如 0.3.0 新增 `chat` 预设，本包镜像的 `ptc`/`minimal`/`cordis` 序号随之后移，因此每个 DSH 版本都需要对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.1.0`（DSH `0.2.3-alpha.3`）。
 
-升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@0.2.3-alpha.3` 获取目标宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
+升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@0.3.0-rc.1` 获取目标宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
 
 ## 开发
 

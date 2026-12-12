@@ -6,14 +6,14 @@ import { parseArgs } from 'node:util'
 import { parseDocument } from 'yaml'
 
 const upstream = '@deepseek-ai/dsh-web-app'
-const version = '0.2.3-alpha.3'
+const version = '0.3.0-rc.1'
 // SHA-256 of canonical non-shell declarations from the official Web app.
 // Pass --upstream <package-dir> to also compare directly against that release.
 const reference = {
   standard: '2e978ca2fab9e7398a7c1e8e39e929fd4d463bd43c19f7dd7fdc2c9331bf6a4e',
-  ptc: '26651a70a1e96d93b60482b7f03bdad95ff9c5ae1b305436212fc944c925c704',
-  minimal: 'b943f3086734c6d67472df1f1d1070849785f9a0b42024d4580f7a3eae486594',
-  cordis: 'dffcb9bd7985d209014ef48f81f3f6b2ea6108d73d0a8d0a9aeb0112c69d35af',
+  ptc: '911ef97573e92cea778763a118ce97de49927f74cb118371dd2f8a191bb0844f',
+  minimal: 'fdd63476828a4e6ae067196d03f1f98b82b423bf5329f5e57f218cd1e5c1b2a4',
+  cordis: '5f58f1f477c9a258a90571a4b199f289a72d8e216f765aacc97dff45d88903b8',
 }
 
 function readPatch(file) {
