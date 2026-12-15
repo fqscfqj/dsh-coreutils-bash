@@ -11,7 +11,8 @@ The bundle hooks into DSH's standard composition through a [cordis.patch.yml](co
 - It keeps the root `pwsh-sandbox` executor (`@deepseek-ai/dsh-pwsh-sandbox`) for permission-presets. Each executable Agent preset mounts two separate `shell` isolation groups: official `pwsh-sandbox` + `tool-pwsh`, and this package's `coreutils-bash-sandbox` + `tool-bash`. The providers never share a `ctx.shell` scope, including concurrently retained preset generations. Each tool retains its own sandbox and approval semantics.
 - It rewrites the shell rows of `standard`, `ptc`, `cordis`, and `minimal`: the first three expose both one-shot tools, while minimal exposes two persistent tools backed by distinct Bash and PowerShell PTY backend types.
 - It registers a `coreutils-bash` backend into the persistent terminal group (`optional-persistent-terminals`, from the official terminal bundle); when that bundle is not selected, the insert is skipped with a warning and everything else keeps working.
-- Only Bash child processes get the Coreutils and Bash directories prepended to `PATH`, plus `DSH_COREUTILS_BASH=1` and `DSH_COREUTILS_BIN`; native pwsh command resolution is left unchanged.
+- Only Bash child processes get the runtime directories prepended to `PATH` — by default the GNU find shim directory first, then the Coreutils and Bash directories — plus `DSH_COREUTILS_BASH=1` and `DSH_COREUTILS_BIN`; native pwsh command resolution is left unchanged.
+- By default (`findProvider: 'gnu'`) the GNU `find.exe` shipped next to bash is copied into a one-file directory under the system temp folder and placed first on `PATH`. uutils find expands `-name` wildcards itself on Windows, so plain `find . -name '*.txt'` always fails; only that binary is shadowed and every other utility still resolves to Coreutils. Set `findProvider: 'coreutils'` to keep pure Coreutils behavior.
 
 Existing Harness sandbox modes, approvals, timeout budgets, output limits, cancellation, and process cleanup remain active.
 
@@ -70,10 +71,10 @@ Additional notes:
 In any session's Bash tool run:
 
 ```bash
-echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version
+echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version; command -v find; find --version
 ```
 
-Expect `DSH_COREUTILS_BASH=1`, an `ls` resolved inside the Coreutils directory, and an `ls (uutils coreutils) …` version line.
+Expect `DSH_COREUTILS_BASH=1`, an `ls` resolved inside the Coreutils directory, an `ls (uutils coreutils) …` version line, and — with the default `findProvider` — a `find` resolved inside the temp shim directory reporting `find (GNU findutils) …`.
 
 ## Configuration
 
@@ -92,10 +93,11 @@ The default resolver checks common Git for Windows, MSYS2, and Microsoft Coreuti
 | `bashPath` | auto-resolved | Full path to `bash.exe` |
 | `coreutilsPath` | auto-resolved | Path to the `coreutils.exe` executable; set explicitly for nonstandard locations |
 | `coreutilsBinPath` | auto-resolved | Coreutils command directory; must contain `ls.exe`, `cat.exe`, `grep.exe`, `find.exe` |
+| `findProvider` | `gnu` | `gnu`: shadow Coreutils `find` with the GNU find shipped next to bash (uutils `-name` is broken on Windows); `coreutils`: keep pure Coreutils |
 
 ### Terminal backend (`dsh-coreutils-bash/terminal`)
 
-Besides the same `bashPath` / `coreutilsPath` / `coreutilsBinPath` overrides:
+Besides the same `bashPath` / `coreutilsPath` / `coreutilsBinPath` / `findProvider` overrides:
 
 | Field | Default | Description |
 | --- | --- | --- |
@@ -157,12 +159,17 @@ node scripts/probe.mjs          # probe the bash + Coreutils pairing under a con
 
 Bash commands use Bash syntax and Git Bash/MSYS2 path conventions. Microsoft Coreutils follows Windows ACL and process semantics, so POSIX signals, `/dev/null`, Unix permissions, and every GNU utility should not be assumed to behave exactly as on Linux.
 
+Additional verified quirks:
+
+- uutils `find` expands `-name`/`-path` wildcards itself (a Windows convention), so `find . -name '*.txt'` fails with `unknown predicate`; `-iname` is unaffected. The default `findProvider: 'gnu'` shadows `find` with GNU find to avoid this. `find`/`grep -r` print relative results with a `.\` prefix instead of `./`.
+- bash discovery through `PATH` requires a POSIX emulation marker (`msys-2.0.dll`/`cygwin1.dll`) next to (or one `usr/bin` away from) the candidate, so the WSL launcher `C:\Windows\System32\bash.exe` is skipped; resolution failures list the skipped candidates.
+
 ## Compatibility
 
-Version 2.2.0 supports DSH `0.3.0-rc.1` and the later `0.3.x` releases that `^0.3.0-rc.1` accepts, including the 0.3.0 release. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. A host upgrade can change the preset list — 0.3.0 adds the `chat` preset, so the `ptc`, `minimal`, and `cordis` orders this bundle mirrors shift down — which is why every DSH version needs a matching plugin version. On the previous host, pin `dsh-coreutils-bash@2.1.0` (DSH `0.2.3-alpha.3`).
+Version 2.3.0 supports DSH `0.3.0-rc.1` and `0.3.0-rc.2` — all four presets were compared item by item against the official rc.2 package and match exactly; rc.2 only adds the `chat` preset this bundle never touches — plus the later `0.3.x` releases that `^0.3.0-rc.1` accepts, including the 0.3.0 release. The bundle replaces the complete configuration of four built-in presets: a successful shell command alone does not establish compatibility with another host's presets or sandbox. A host upgrade can change the preset list — 0.3.0 adds the `chat` preset, so the `ptc`, `minimal`, and `cordis` orders this bundle mirrors shift down — which is why every DSH version needs a matching plugin version. On the previous host, pin `dsh-coreutils-bash@2.1.0` (DSH `0.2.3-alpha.3`).
 
 
-For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@0.3.0-rc.1`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. It compares all non-shell settings in the four presets, including ordering and Loader expressions.
+For a DSH upgrade, fetch the target host with `npm pack @deepseek-ai/dsh-web-app@<target-version>`, extract it and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory> --version <target-version>` (without `--version` the pinned `0.3.0-rc.1` baseline applies). It compares all non-shell settings in the four presets, including ordering and Loader expressions.
 
 ## Development
 

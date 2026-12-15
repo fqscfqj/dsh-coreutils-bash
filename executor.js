@@ -14,7 +14,8 @@ export const Config = z.object({
   graceMs: z.number().default(3000).volatile(),
   bashPath: z.string().required(false),
   coreutilsPath: z.string().required(false),
-  coreutilsBinPath: z.string().required(false)
+  coreutilsBinPath: z.string().required(false),
+  findProvider: z.string().default('gnu').volatile()
 })
 
 function configValue(value) {
@@ -25,7 +26,8 @@ function pathConfig(config) {
   return {
     bashPath: configValue(config.bashPath),
     coreutilsPath: configValue(config.coreutilsPath),
-    coreutilsBinPath: configValue(config.coreutilsBinPath)
+    coreutilsBinPath: configValue(config.coreutilsBinPath),
+    findProvider: configValue(config.findProvider)
   }
 }
 

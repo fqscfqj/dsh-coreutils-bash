@@ -11,7 +11,8 @@ Bundle 通过一份 [cordis.patch.yml](cordis.patch.yml) 补丁层接入 DSH 的
 - 保留根组合中的 `pwsh-sandbox` 执行器（`@deepseek-ai/dsh-pwsh-sandbox`），供 permission-presets 使用；每个可执行 Agent 预设再建立两个互不共享 `ctx.shell` 的隔离组：官方 `pwsh-sandbox` + `tool-pwsh`，以及本包的 `coreutils-bash-sandbox` + `tool-bash`。这样 Bash 和 PowerShell 各自保留完整的沙箱、审批与工具语义，不会因为两个 provider 注册在同一作用域而冲突。
 - 重写 `standard`、`ptc`、`cordis`、`minimal` 四个内置预设的 Shell 行：前三者同时启用 `tool-bash` 与官方 `tool-pwsh`，minimal 同时启用持久 Bash 与官方 `tool-pwsh-persistent`；Bash 与 PowerShell 分别位于独立的 `shell`/`terminals` 隔离域。
 - 向持久终端组（`optional-persistent-terminals`，来自官方终端 Bundle）注册 `coreutils-bash` 后端；该 Bundle 未启用时此插入被跳过并给出警告，不影响其余功能。
-- 只有 Bash 子进程的 `PATH` 最前面会加上 Coreutils 命令目录和 bash 所在目录，并设置 `DSH_COREUTILS_BASH=1`、`DSH_COREUTILS_BIN`；原生 pwsh 的命令解析环境不受影响。
+- 只有 Bash 子进程的 `PATH` 最前面会依次加上运行时目录——默认先是 GNU find shim 目录，然后是 Coreutils 命令目录和 bash 所在目录——并设置 `DSH_COREUTILS_BASH=1`、`DSH_COREUTILS_BIN`；原生 pwsh 的命令解析环境不受影响。
+- 默认 `findProvider: 'gnu'`：uutils find 在 Windows 上会自行展开 `-name` 的通配符，`find . -name '*.txt'` 必定报错，因此把 bash 旁自带的 GNU `find.exe` 复制到系统临时目录下的单文件目录并置于 PATH 最前；仅遮蔽这一个二进制，其余工具仍由 Coreutils 提供。设为 `'coreutils'` 恢复纯 Coreutils 行为。
 
 Harness 现有的沙箱模式、审批流程、超时预算、输出限制、取消机制和进程清理均保持生效。
 
@@ -70,10 +71,10 @@ GitHub / Git URL 安装跟随仓库默认分支，可能包含尚未发布到 np
 在任意会话的 Bash 工具中执行：
 
 ```bash
-echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version
+echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version; command -v find; find --version
 ```
 
-预期输出 `DSH_COREUTILS_BASH=1`、Coreutils 目录下的 `ls`，以及 `ls (uutils coreutils) …` 版本行。
+预期输出 `DSH_COREUTILS_BASH=1`、Coreutils 目录下的 `ls`、`ls (uutils coreutils) …` 版本行，以及（默认 `findProvider` 下）临时 shim 目录中的 `find` 与 `find (GNU findutils) …` 版本行。
 
 ## 配置
 
@@ -92,10 +93,11 @@ echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version
 | `bashPath` | 自动解析 | `bash.exe` 完整路径 |
 | `coreutilsPath` | 自动解析 | `coreutils.exe` 可执行文件路径；无标准位置时显式设置 |
 | `coreutilsBinPath` | 自动解析 | Coreutils 命令目录，必须包含 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe` |
+| `findProvider` | `gnu` | `gnu`：用 bash 旁的 GNU find 遮蔽 Coreutils 的 find（uutils `-name` 在 Windows 有缺陷）；`coreutils`：保持纯 Coreutils |
 
 ### 终端后端（`dsh-coreutils-bash/terminal`）
 
-除同样的 `bashPath` / `coreutilsPath` / `coreutilsBinPath` 覆盖外，还支持：
+除同样的 `bashPath` / `coreutilsPath` / `coreutilsBinPath` / `findProvider` 覆盖外，还支持：
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
@@ -157,11 +159,16 @@ node scripts/probe.mjs          # 在受控 PATH 下探测 bash + Coreutils 组�
 
 Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft Coreutils 遵循 Windows 的 ACL 与进程语义，因此不要假设 POSIX 信号、`/dev/null`、Unix 权限以及所有 GNU 工具的行为与 Linux 上完全一致。
 
+其它已验证的差异：
+
+- uutils `find` 会按 Windows 习惯自行展开 `-name`/`-path` 等谓词的通配符，`find . -name '*.txt'` 报 `unknown predicate`；`-iname` 不受影响。默认 `findProvider: 'gnu'` 已用 GNU find 遮蔽规避。`find`/`grep -r` 的相对路径输出前缀是 `.\` 而非 `./`。
+- 通过 PATH 发现的 bash 候选要求带 POSIX 仿真标记（`msys-2.0.dll`/`cygwin1.dll`，位于同目录或其 `usr\bin`），因此 WSL 启动器 `C:\Windows\System32\bash.exe` 会被跳过；解析失败的诊断信息会列出被跳过的候选。
+
 ## 兼容性
 
-2.2.0 支持 DSH `0.3.0-rc.1`，并覆盖 `^0.3.0-rc.1` 范围内的后续 `0.3.x`（含 `0.3.0` 正式版）。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。宿主升级会改动预设清单，例如 0.3.0 新增 `chat` 预设，本包镜像的 `ptc`/`minimal`/`cordis` 序号随之后移，因此每个 DSH 版本都需要对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.1.0`（DSH `0.2.3-alpha.3`）。
+2.3.0 支持 DSH `0.3.0-rc.1` 与 `0.3.0-rc.2`（已与官方 rc.2 包逐项比对，四个预设的非 Shell 配置完全一致；rc.2 仅新增本包不触碰的 `chat` 预设），并覆盖 `^0.3.0-rc.1` 范围内的后续 `0.3.x`（含 `0.3.0` 正式版）。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。宿主升级会改动预设清单，例如 0.3.0 新增 `chat` 预设，本包镜像的 `ptc`/`minimal`/`cordis` 序号随之后移，因此每个 DSH 版本都需要对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.1.0`（DSH `0.2.3-alpha.3`）。
 
-升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@0.3.0-rc.1` 获取目标宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
+升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@<目标版本>` 获取宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录> --version <目标版本>`（不传 `--version` 时按基线 `0.3.0-rc.1` 校验）。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
 
 ## 开发
 

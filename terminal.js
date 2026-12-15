@@ -13,6 +13,7 @@ export const Config = z.object({
   bashPath: z.string().required(false),
   coreutilsPath: z.string().required(false),
   coreutilsBinPath: z.string().required(false),
+  findProvider: z.string().default('gnu'),
   rows: z.number().default(40),
   cols: z.number().default(160),
   scrollbackLines: z.number().default(10000),

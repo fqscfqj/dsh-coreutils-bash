@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util'
 import { parseDocument } from 'yaml'
 
 const upstream = '@deepseek-ai/dsh-web-app'
-const version = '0.3.0-rc.1'
+const defaultVersion = '0.3.0-rc.1'
 // SHA-256 of canonical non-shell declarations from the official Web app.
 // Pass --upstream <package-dir> to also compare directly against that release.
 const reference = {
@@ -57,10 +57,11 @@ function digest(value) {
 }
 
 const patchPath = new URL('../cordis.patch.yml', import.meta.url)
-const { positionals: [file = patchPath, ...extra], values: { upstream: upstreamDir } } = parseArgs({
-  options: { upstream: { type: 'string' } },
+const { positionals: [file = patchPath, ...extra], values: { upstream: upstreamDir, version: versionFlag } } = parseArgs({
+  options: { upstream: { type: 'string' }, version: { type: 'string' } },
   allowPositionals: true,
 })
+const version = versionFlag ?? defaultVersion
 assert.equal(extra.length, 0,
   'Usage: node scripts/parse-patch.mjs [patch-file] [--upstream <web-app package directory>]')
 if (upstreamDir !== undefined) {
