@@ -1,6 +1,6 @@
 {
   "name": "dsh-coreutils-bash",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": false,
   "description": "Native Bash execution on Windows backed by Microsoft Coreutils while retaining native PowerShell",
   "license": "MIT",
