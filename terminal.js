@@ -7,13 +7,13 @@ export const inject = ['terminals', 'sandboxPolicy', 'subprocess', 'workingDirec
 
 export const Config = z.object({
   backendType: z.string().default('coreutils-bash'),
-  shellDialect: z.string().default('bash'),
+  shellDialect: z.union(['bash']).default('bash'),
   shellPath: z.string().required(false),
   shellArgs: z.array(z.string()).required(false),
   bashPath: z.string().required(false),
   coreutilsPath: z.string().required(false),
   coreutilsBinPath: z.string().required(false),
-  findProvider: z.string().default('gnu'),
+  findProvider: z.union(['gnu', 'coreutils']).default('gnu'),
   rows: z.number().default(40),
   cols: z.number().default(160),
   scrollbackLines: z.number().default(10000),
@@ -28,33 +28,34 @@ export const Config = z.object({
   disposeGraceMs: z.number().default(3000)
 })
 
-export function resolveConfig(config) {
+export function resolveConfig(config = {}) {
+  config = Config(config)
   validateTerminalConfig(config)
-  const runtime = resolveCoreutilsRuntime({ ...config, bashPath: config.shellPath || config.bashPath })
-  if (config.shellDialect !== undefined && config.shellDialect !== 'bash') {
-    throw new Error('coreutils-terminal: shellDialect must be bash')
-  }
+  const runtime = resolveCoreutilsRuntime({ ...config, bashPath: config.shellPath?.trim() || config.bashPath })
   return {
     ...config,
     shellDialect: 'bash',
     shellPath: runtime.bashPath,
     shellArgs: terminalShellArgs(config),
-    backendType: config.backendType || 'coreutils-bash',
+    backendType: config.backendType.trim(),
     coreutilsRuntime: runtime
   }
 }
 
 export function validateTerminalConfig(config) {
-  const positive = ['rows', 'cols', 'scrollbackLines', 'scrollbackMaxBytes', 'maxReadBytes', 'pollIntervalMs', 'exactProbeAfterMs', 'timeoutMs']
-  const nonNegative = ['idleSilenceMs', 'handoffGraceMs', 'promptTailGraceMs', 'disposeGraceMs']
+  if (typeof config.backendType !== 'string' || !config.backendType.trim()) {
+    throw new Error('coreutils-terminal: backendType must be non-empty')
+  }
+  const positive = ['rows', 'cols', 'scrollbackLines', 'scrollbackMaxBytes', 'maxReadBytes', 'pollIntervalMs', 'exactProbeAfterMs', 'timeoutMs', 'idleSilenceMs', 'handoffGraceMs', 'disposeGraceMs']
+  const nonNegative = ['promptTailGraceMs']
   for (const key of positive) {
-    if (!Number.isFinite(config[key]) || config[key] <= 0) {
-      throw new Error(`coreutils-terminal: ${key} must be a positive finite number`)
+    if (!Number.isSafeInteger(config[key]) || config[key] <= 0) {
+      throw new Error(`coreutils-terminal: ${key} must be a positive safe integer`)
     }
   }
   for (const key of nonNegative) {
-    if (!Number.isFinite(config[key]) || config[key] < 0) {
-      throw new Error(`coreutils-terminal: ${key} must be a non-negative finite number`)
+    if (!Number.isSafeInteger(config[key]) || config[key] < 0) {
+      throw new Error(`coreutils-terminal: ${key} must be a non-negative safe integer`)
     }
   }
   if (config.maxReadBytes > config.scrollbackMaxBytes) {
@@ -62,6 +63,14 @@ export function validateTerminalConfig(config) {
   }
   if (config.handoffGraceMs < config.pollIntervalMs) {
     throw new Error('coreutils-terminal: handoffGraceMs must be at least pollIntervalMs')
+  }
+  if (config.promptTailGraceMs !== 0 && config.promptTailGraceMs < config.pollIntervalMs) {
+    throw new Error('coreutils-terminal: promptTailGraceMs must be zero or at least pollIntervalMs')
+  }
+  for (const key of ['timeoutMs', 'pollIntervalMs', 'disposeGraceMs']) {
+    if (config[key] > 2147483647) {
+      throw new Error(`coreutils-terminal: ${key} must not exceed 2147483647 (timer limit)`)
+    }
   }
 }
 

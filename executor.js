@@ -1,6 +1,6 @@
 import z from '@deepseek-ai/schemastery'
 import { SandboxBashExecutor } from '@deepseek-ai/dsh-bash-sandbox'
-import { bashCommandArgv, environmentPath, resolveCoreutilsRuntime, runtimeEnvironment } from './resolve.js'
+import { bashCommandArgv, environmentPath, resolveCoreutilsRuntime, runtimeEnvironment, runtimeFingerprint, runtimeNeedsRetry } from './resolve.js'
 
 export const name = 'coreutils-bash'
 export const inject = ['subprocess', 'sandbox', 'sandboxPolicy']
@@ -15,7 +15,7 @@ export const Config = z.object({
   bashPath: z.string().required(false),
   coreutilsPath: z.string().required(false),
   coreutilsBinPath: z.string().required(false),
-  findProvider: z.string().default('gnu').volatile()
+  findProvider: z.union(['gnu', 'coreutils']).default('gnu').volatile()
 })
 
 function configValue(value) {
@@ -38,10 +38,15 @@ export class CoreutilsBashExecutor extends SandboxBashExecutor {
   runtime() {
     const config = pathConfig(this.config)
     const key = JSON.stringify({ ...config, PATH: environmentPath(), ProgramFiles: process.env.ProgramFiles, LOCALAPPDATA: process.env.LOCALAPPDATA, USERPROFILE: process.env.USERPROFILE })
-    if (this.runtimeCache?.key !== key) {
-      this.runtimeCache = { key, value: resolveCoreutilsRuntime(config) }
+    if (this.runtimeCache?.key !== key || runtimeNeedsRetry(this.runtimeCache.value) || this.runtimeCache.fingerprint !== runtimeFingerprint(this.runtimeCache.value)) {
+      const value = resolveCoreutilsRuntime(config)
+      this.runtimeCache = { key, value, fingerprint: runtimeFingerprint(value) }
     }
     return this.runtimeCache.value
+  }
+
+  get program() {
+    return { dialect: 'bash', executable: this.runtime().bashPath }
   }
 
   executeArgv(spec, argvOrPrepare, onStarted) {
@@ -56,9 +61,8 @@ export class CoreutilsBashExecutor extends SandboxBashExecutor {
     return super.executeArgv(spec, bashCommandArgv(this.runtime(), spec.command), onStarted)
   }
 
-  // These two methods are TypeScript-private in DSH 0.3.0-rc.1, but the
-  // shipped JavaScript dispatches them by name. Upstream still owns execution
-  // lifecycle and sandbox result classification.
+  // Reuse the shipped rc.4 execution seams without reimplementing lifecycle
+  // or sandbox result classification. Re-audit these hooks on host upgrades.
   spawnSpec(spec, argv, stdoutMaxBytes, signal) {
     const spawn = super.spawnSpec(spec, argv, stdoutMaxBytes, signal)
     return { ...spawn, env: runtimeEnvironment(this.runtime(), spawn.env) }

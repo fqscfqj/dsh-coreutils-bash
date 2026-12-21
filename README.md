@@ -8,20 +8,23 @@
 
 Bundle 通过一份 [cordis.patch.yml](cordis.patch.yml) 补丁层接入 DSH 的标准组合流程：
 
-- 保留根组合中的 `pwsh-sandbox` 执行器（`@deepseek-ai/dsh-pwsh-sandbox`），供 permission-presets 使用；每个可执行 Agent 预设再建立两个互不共享 `ctx.shell` 的隔离组：官方 `pwsh-sandbox` + `tool-pwsh`，以及本包的 `coreutils-bash-sandbox` + `tool-bash`。这样 Bash 和 PowerShell 各自保留完整的沙箱、审批与工具语义，不会因为两个 provider 注册在同一作用域而冲突。
-- 重写 `standard`、`ptc`、`cordis`、`minimal` 四个内置预设的 Shell 行：前三者同时启用 `tool-bash` 与官方 `tool-pwsh`，minimal 同时启用持久 Bash 与官方 `tool-pwsh-persistent`；Bash 与 PowerShell 分别位于独立的 `shell`/`terminals` 隔离域。
-- 向持久终端组（`optional-persistent-terminals`，来自官方终端 Bundle）注册 `coreutils-bash` 后端；该 Bundle 未启用时此插入被跳过并给出警告，不影响其余功能。
-- 只有 Bash 子进程的 `PATH` 最前面会依次加上运行时目录——默认先是 GNU find shim 目录，然后是 Coreutils 命令目录和 bash 所在目录——并设置 `DSH_COREUTILS_BASH=1`、`DSH_COREUTILS_BIN`；原生 pwsh 的命令解析环境不受影响。
-- 默认 `findProvider: 'gnu'`：uutils find 在 Windows 上会自行展开 `-name` 的通配符，`find . -name '*.txt'` 必定报错，因此把 bash 旁自带的 GNU `find.exe` 复制到系统临时目录下的单文件目录并置于 PATH 最前；仅遮蔽这一个二进制，其余工具仍由 Coreutils 提供。设为 `'coreutils'` 恢复纯 Coreutils 行为。
+- 保留根组合中的 `pwsh-sandbox` 执行器（`@deepseek-ai/dsh-pwsh-sandbox`），供 permission-presets 使用；`standard`、`ptc`、`cordis` 预设各自建立两个互不共享 `ctx.shell` 的隔离组：官方 `pwsh-sandbox` + `tool-pwsh`，以及本包的 `coreutils-bash-sandbox` + `tool-bash`。这样 Bash 和 PowerShell 各自保留完整的沙箱、审批与工具语义，不会因为两个 provider 注册在同一作用域而冲突。
+- 重写 `standard`、`ptc`、`cordis`、`minimal` 四个内置预设的 Shell 相关行：前三者同时启用一次性 `bash` 与官方 `pwsh`；minimal 在独立的 `terminals` 隔离域内同时提供持久 Bash 与官方持久 PowerShell（`dsh-coreutils-bash/terminal` 的 `coreutils-bash` 后端，以及官方 `dsh-terminal-bash` 的 `pwsh` 后端与 `dsh-tool-pwsh-persistent`）。
+- 向持久终端组（`optional-persistent-terminals`，来自官方终端 Bundle）注册 `coreutils-bash` 后端；当前组合没有该组时此插入被跳过并给出警告，不影响其余功能。
+- 只有 Bash 子进程（一次性 `bash` 与 `coreutils-bash` 持久终端）的环境会被改写：覆盖调用方环境中的同名变量，设置 `DSH_COREUTILS_BASH=1`、`DSH_COREUTILS_BIN=<Coreutils 命令目录的绝对路径>`，并把运行时路径前置到 `PATH`——GNU find shim 目录（若可用）、Coreutils 命令目录、`bash.exe` 所在目录，之后是调用方原有 `PATH`（去除重复项）。持久终端还设置 `NO_COLOR=1`。原生 pwsh 的命令解析环境不受影响。
+- 默认 `findProvider: 'gnu'`：部分版本的 uutils `find` 在 Windows 上会提前展开 `-name`/`-path` 等谓词中的通配符，可能使 `find . -name '*.txt'` 报 `unknown predicate` 一类错误。为获得与 GNU findutils 一致的语义，解析器会把 `bash.exe` 旁的 GNU `find.exe`（同目录或其上一级的 `usr\bin`）复制到系统临时目录下按来源与内容隔离的 `dsh-coreutils-bash-gnu-find\<哈希键>\` 子目录（实际根目录以 `os.tmpdir()` 为准），并把该目录放到 Bash `PATH` 最前，仅遮蔽 `find.exe` 一个命令，其余工具仍由 Coreutils 提供。每次解析都会校验副本是否与来源内容一致，失效时先写临时副本再替换；**无法读取、校验或刷新时不会把不可信的旧副本放上 `PATH`**，而是记录一次警告并回退到 Coreutils 的 `find`（Bash 仍可用，但 GNU 语义不再保证）。设为 `'coreutils'` 则不创建 shim，直接使用 Coreutils 的 `find`。
 
-Harness 现有的沙箱模式、审批流程、超时预算、输出限制、取消机制和进程清理均保持生效。
+GNU 来源只更新时间但内容未变时，继续复用已验证的 shim，避免替换正在运行的 Windows 程序。来源存在但 shim 因临时写入或锁冲突而创建失败时，后续调用会重试，而不是永久缓存回退状态。
+
+执行器继承官方 `SandboxBashExecutor`，本包只替换 Bash 命令的 argv 与子进程环境；沙箱模式、失败关闭（无可用 runner 时以 `SANDBOX_UNAVAILABLE` 失败而不无隔离直通）、超时预算、输出限制、取消与进程清理沿用上游实现。
 
 ## 前置要求
 
 - Windows（本 Bundle 只在 Windows 上有意义）。
 - Git for Windows 或 MSYS2，提供 `bash.exe`。
 - Microsoft Coreutils，可通过 `winget install Microsoft.Coreutils` 安装。
-- 通过 CLI 标准流程安装时需要 `pnpm` 在 `PATH` 中。
+- 若通过 CLI 标准流程安装且启动器未内置包管理器，则需要 `pnpm` 在 `PATH` 中（或配置 `pnpmCommand`）。
+- 参与开发或运行仓库测试需要 Node.js 24.22.0 或更高（`package.json` 的 `engines.node` 为 `>=24.22.0`）。
 
 Microsoft Coreutils 提供的是 `ls`、`cat`、`grep`、`find` 等原生 Windows 工具（基于 uutils），它并不是 Bash 解释器。因此本 Bundle 需要同时安装上述两个组件，并且绝不会静默回退到 PowerShell。
 
@@ -41,10 +44,10 @@ Microsoft Coreutils 提供的是 `ls`、`cat`、`grep`、`find` 等原生 Window
 dsh plugin add dsh-coreutils-bash
 ```
 
-不指定版本时安装 npm 的 `latest` 版本；需要固定版本时使用：
+不指定版本时安装 npm 的 `latest` 版本；需要固定到 2.4.0 时使用：
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.2.0
+dsh plugin add dsh-coreutils-bash@2.4.0
 ```
 
 支持的安装 spec：
@@ -52,33 +55,42 @@ dsh plugin add dsh-coreutils-bash@2.2.0
 | 形式 | 示例 |
 | --- | --- |
 | npm（推荐，latest） | `dsh-coreutils-bash` |
-| npm（固定版本） | `dsh-coreutils-bash@2.0.0` |
+| npm（固定版本） | `dsh-coreutils-bash@2.4.0` |
 | 本地目录（绝对路径） | `D:\github\dsh-coreutils-bash` |
 | GitHub 仓库 | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
 
 GitHub / Git URL 安装跟随仓库默认分支，可能包含尚未发布到 npm 的改动。
 
-安装即默认启用。安装与启用会作用于该 profile 下的所有会话；`plugin_manager` 工具操作需要 `danger-full-access` 权限或当次审批。若依赖已存在（例如此前以 `link:` 方式手工接入），标准安装会报告 `already-installed`，先移除再安装即可走完整流程。
+安装即默认启用。安装与启用会作用于该 profile 下的所有会话；`plugin_manager` 工具操作需要 `danger-full-access` 权限或当次审批。若同一包已存在于 profile（例如此前以 `link:` 方式手工接入），标准安装可能报告 `already-installed`，先移除现有条目再安装即可走完整流程。
 
 补充说明：
 
-- 从本地目录安装时以 pnpm `link:` 方式接入，安装日志中的 peer dependencies WARN 属预期现象——这些 peer 由 DSH 运行时自身提供，不影响使用；GitHub / Git URL 安装为复制安装，不会出现该警告。
-- 安装作用于整个 profile；以安装操作返回的 `application` 和 `nextStep` 为准。显示 `applied` 时不需要重启。
+- 从本地目录安装通常以 pnpm `link:` 方式接入。被链接的包目录本身没有安装 DSH 运行时提供的 peer，pnpm 可能为它们输出 unmet peer WARN；只有当警告指向的 peer 确实由当前 DSH 宿主提供、且版本满足 `package.json` 声明的范围时，这类链接安装的警告才属于预期噪音。**不要把所有 peer WARN 一概当作可以忽略**：版本范围不匹配、并非由宿主提供的 peer、`engines.dsh` 不兼容（会阻止安装或激活）或安装失败都应逐条核实并处理。GitHub / Git URL 等其他安装形式不一定出现链接目录的同类警告，但同样以实际安装输出为准。
+- 安装作用于整个 profile；以安装操作返回的 `application` 和 `nextStep` 为准。显示 `applied` 时不需要重启；出现 `restart-required`、失败或其他状态时按 `nextStep` 处理。
 
 ### 验证安装
 
 在任意会话的 Bash 工具中执行：
 
 ```bash
-echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version; command -v find; find --version
+printf 'DSH_COREUTILS_BASH=%s\n' "${DSH_COREUTILS_BASH:-<unset>}"
+printf 'DSH_COREUTILS_BIN=%s\n' "${DSH_COREUTILS_BIN:-<unset>}"
+command -v ls; ls --version
+command -v find; find --version
 ```
 
-预期输出 `DSH_COREUTILS_BASH=1`、Coreutils 目录下的 `ls`、`ls (uutils coreutils) …` 版本行，以及（默认 `findProvider` 下）临时 shim 目录中的 `find` 与 `find (GNU findutils) …` 版本行。
+预期结果：
+
+- `DSH_COREUTILS_BASH=1`，`DSH_COREUTILS_BIN` 指向 Coreutils 命令目录。
+- `command -v ls` 指向 Coreutils 的 `bin` 目录（Git Bash 下通常形如 `/c/.../coreutils/bin/ls`），`ls --version` 输出版本行，例如本机 Coreutils 0.11.0 上为 `ls (uutils coreutils) 0.11.0`；版本号随安装版本变化。
+- 在默认 `findProvider: 'gnu'` 且 bash 旁存在 GNU find、shim 校验或刷新成功时，`command -v find` 指向系统临时目录下 `dsh-coreutils-bash-gnu-find\<哈希键>\find`（实际显示为 Git Bash 风格路径），`find --version` 首行为 `find (GNU findutils) …`（本机实测 `find (GNU findutils) 4.11.0`）。
+- 若 bash 旁没有 GNU find，或 shim 的读取、校验、写入、替换失败，解析器记录一次警告并回退到 Coreutils 的 find：此时 `find` 位于 Coreutils 目录，`find --version` 是 Coreutils find 自己的版本行（本机 Coreutils 0.11.0 的 uutils find 输出 `find 0.10.0`，不保证含 `uutils coreutils` 字样）。设置 `findProvider: 'coreutils'` 时同样使用 Coreutils find。
+- 若当前会话没有 `bash` 工具，不要为了执行上面的命令而切换预设。可在可用的 `pwsh` 工具中核对原生 PowerShell 与安装位置，例如 `$PSVersionTable.PSVersion.ToString()`、`Get-Command pwsh.exe | Select-Object Source`、`Test-Path "$env:ProgramFiles\coreutils\bin\ls.exe"`。`pwsh` 工具里 `DSH_COREUTILS_BASH` 为空是正常的：该变量只注入 Bash 子进程。
 
 ## 配置
 
-默认解析器会检查常见的 Git for Windows、MSYS2 和 Microsoft Coreutils 安装位置（`C:\Program Files\Git`、`C:\msys64`、`C:\Program Files\coreutils`、`%LOCALAPPDATA%\Programs\coreutils`、scoop 及 `PATH`）。如果安装位置非标准，可以在插件行中覆盖以下字段：
+默认解析器会检查常见的 Git for Windows、MSYS2 和 Microsoft Coreutils 安装位置。Bash 候选包括 `%ProgramFiles%\Git\usr\bin`、`%ProgramFiles%\Git\bin`、`%LOCALAPPDATA%\Programs\Git\usr\bin`、`%LOCALAPPDATA%\Programs\Git\bin`、`C:\msys64\usr\bin`、`%USERPROFILE%\scoop\apps\git\current\usr\bin`，以及 `PATH` 中带 POSIX 仿真标记的 `bash.exe`/`bash`。Coreutils 候选根包括 `%ProgramFiles%\coreutils`、`%LOCALAPPDATA%\Programs\coreutils`、`%USERPROFILE%\scoop\apps\coreutils\current`，以及 `PATH` 中路径名含 `coreutils` 的目录；每个根会检查自身及其 `bin`、`cmd` 子目录。此外，`PATH` 中任意自身或其父目录存在发行标记 `coreutils.exe` 的目录也会作为候选，因此安装目录名不含 `coreutils` 也不会漏检，同时不会把 Git 自带的 GNU 工具误认为 Coreutils。所有候选都要求被选中的目录内直接存在 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe`。解析得到的 `bashPath`、`coreutilsBinPath` 为绝对路径。如果安装位置非标准，可以在插件行中覆盖以下字段：
 
 ### 执行器（`dsh-coreutils-bash/executor`）
 
@@ -91,9 +103,11 @@ echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version; command -v find; find -
 | `maxSpillBytes` | `67108864` | 溢出文件上限 |
 | `graceMs` | `3000` | 终止宽限期 |
 | `bashPath` | 自动解析 | `bash.exe` 完整路径 |
-| `coreutilsPath` | 自动解析 | `coreutils.exe` 可执行文件路径；无标准位置时显式设置 |
-| `coreutilsBinPath` | 自动解析 | Coreutils 命令目录，必须包含 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe` |
-| `findProvider` | `gnu` | `gnu`：用 bash 旁的 GNU find 遮蔽 Coreutils 的 find（uutils `-name` 在 Windows 有缺陷）；`coreutils`：保持纯 Coreutils |
+| `coreutilsPath` | 自动解析 | `coreutils.exe` 路径或 Coreutils 目录；显式值必须是存在的文件或目录。用于定位并记录 Coreutils 可执行文件；找不到时可为 `null`，不影响命令目录解析 |
+| `coreutilsBinPath` | 自动解析 | Coreutils 命令目录，必须**直接**包含 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe`；显式设置时只检查该目录，不会自动改查其 `bin` 子目录 |
+| `findProvider` | `gnu` | 仅接受 `gnu` 或 `coreutils`。`gnu`：用 bash 旁的 GNU find 经按来源与内容隔离、校验哈希的临时 shim 遮蔽 Coreutils find（应对部分版本 uutils `find` 的 Windows 通配符问题）；没有 GNU find 或 shim 无法读取/校验/刷新时告警并回退到 Coreutils find。`coreutils`：不创建 shim，直接使用 Coreutils find |
+
+显式配置的 `bashPath` 或 `coreutilsBinPath`/`coreutilsPath` 无效时，解析会失败并给出诊断，而不是静默回退。执行器会缓存解析结果并校验相关文件与生效配置是否变化：替换安装、必需工具缺失、已解析的 `coreutils.exe` 被删除、shim 刷新或配置变化都会触发重新解析，无需重启宿主；重新校验失败时报错，不会用过期缓存继续派发命令。GNU find shim 的校验与回退规则见“工作原理”。
 
 ### 终端后端（`dsh-coreutils-bash/terminal`）
 
@@ -101,24 +115,35 @@ echo "$DSH_COREUTILS_BASH"; command -v ls; ls --version; command -v find; find -
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `backendType` | `coreutils-bash` | 注册到 `ctx.terminals` 的后端名 |
-| `shellDialect` | `bash` | 仅支持 `bash` |
-| `shellPath` / `shellArgs` | 由 runtime 推导 | 覆盖 shell 启动命令与参数 |
+| `backendType` | `coreutils-bash` | 注册到 `ctx.terminals` 的后端名；必须是非空字符串（仅空白也报错），保存时去除首尾空白 |
+| `shellDialect` | `bash` | 仅支持 `bash`；配置 schema 只接受该值，其他值在加载配置时被拒绝 |
+| `shellPath` / `shellArgs` | 由 runtime 推导 | `shellPath` 去除首尾空白后非空时优先于 `bashPath`；`shellArgs` 为非空字符串数组时使用它，否则默认 `--noprofile --norc -i` |
 | `rows` / `cols` | `40` / `160` | PTY 初始尺寸 |
 | `scrollbackLines` / `scrollbackMaxBytes` | `10000` / 4 MiB | 回滚缓冲 |
-| `maxReadBytes` | `262144` | 单次读取上限（不得大于回滚字节上限） |
+| `maxReadBytes` | `262144` | 单次读取上限（不得大于 `scrollbackMaxBytes`） |
 | `pollIntervalMs` / `exactProbeAfterMs` | `50` / `150` | 就绪轮询 |
-| `idleSilenceMs` / `handoffGraceMs` | `3000` / `500` | 静默与交接宽限 |
-| `promptTailGraceMs` | `0` | 提示符尾随容忍 |
-| `timeoutMs` | `30000` | 启动就绪超时 |
+| `idleSilenceMs` / `handoffGraceMs` | `3000` / `500` | 静默与交接宽限（均为正安全整数；`handoffGraceMs` 不得小于 `pollIntervalMs`） |
+| `promptTailGraceMs` | `0` | 提示符尾随容忍；为非负安全整数，非零时不得小于 `pollIntervalMs` |
+| `timeoutMs` | `30000` | 单次发送与启动就绪的绝对超时上限；minimal 预设中设为 `300000`；不得超过 `2147483647` |
 | `disposeGraceMs` | `3000` | 关闭宽限 |
+
+校验规则：`rows`、`cols`、`scrollbackLines`、`scrollbackMaxBytes`、`maxReadBytes`、`pollIntervalMs`、`exactProbeAfterMs`、`idleSilenceMs`、`handoffGraceMs`、`timeoutMs`、`disposeGraceMs` 必须为正**安全整数**；`promptTailGraceMs` 必须为非负安全整数（可为 `0`）。此外 `maxReadBytes <= scrollbackMaxBytes`、`handoffGraceMs >= pollIntervalMs`、`promptTailGraceMs` 非零时必须 `>= pollIntervalMs`；`timeoutMs`、`pollIntervalMs`、`disposeGraceMs` 不得超过 `2147483647`；`backendType` 去除空白后不得为空；`shellDialect` 仅接受 `bash`，`findProvider` 仅接受 `gnu`/`coreutils`。
 
 ## 预设行为
 
-- `standard`、`ptc` 和 `cordis` 同时提供一次性 `bash` 与 `pwsh`，每次调用都是新进程。
-- `minimal` 同时提供持久 `bash` 与 `pwsh`：Bash 的 `cd`、`export`、函数和 PowerShell 的变量、函数、已导入模块各自保留；两者不共享当前目录或进程内状态。
+- `standard`、`ptc` 和 `cordis` 同时提供一次性 `bash` 与 `pwsh`，每次调用都是全新进程；`cd`、变量、函数、模块不会跨调用保留。
+- `minimal` 同时提供持久 `bash` 与 `pwsh`：每个 Agent 各自拥有独立的长期 shell，命令串行执行；Bash 的 `cd`、导出的变量、函数以及 PowerShell 的变量、函数、已导入模块各自保留，但两者不共享当前目录或进程内状态。`exit`、超时、取消或重置会关闭对应 shell，下一条命令从全新状态开始。
 - `chat` 保持宿主内置版本不变：它不包含 Shell 工具，本包只改写其余四个预设的 Shell 行，不新增也不删除预设。
 - 官方持久终端面板在 Windows 上优先选择 `pwsh`、其次 `powershell`。本包另行注册类型为 `coreutils-bash` 的后端，不更改面板的首选 Shell。
+
+### 原生文件显示与预览
+
+本包不新增预览界面，也不改变 DSH 的文件工具配置：
+
+- `standard`、`ptc`、`cordis` 保留官方 `read`、`read_image`、`glob`、`grep` 等工具及其原生视图。文本读取带行号、分页信息和可选的语言标识；点击原生文件卡的路径，可交给 DSH 已有右侧栏预览。预览不是自动打开，也不会把右侧栏内容回传给模型。
+- `minimal` 原样保留官方 `read: false`、`readImage: true`、`write: false`、`edit: false`，不增加 `glob`/`grep`；图片读取仍取决于附件服务、支持格式和模型图像能力。`chat` 同样保持上游配置。
+- Shell 中的 `cat`、`grep` 等仍是终端输出，不会变成文件卡。官方 `read` 只读取 UTF-8 文本；`read_image` 支持 PNG/JPEG/WebP/GIF。界面能预览某种格式，不等于模型能通过这些工具读取它。
+- 文件工具相对路径按会话工作目录解析，不跟随持久 Bash 内的 `cd`；跨 Shell 使用时应传会话相对路径或原生绝对路径。`present` 是原生交付物工具，不是读取工具。
 
 ## 保留 PowerShell 能力
 
@@ -134,57 +159,87 @@ cmdlet、模块、Windows 路径、`$env:NAME`、注册表 provider 和 PowerShe
 边界与原生 DSH 一致：
 
 - 一次性 `pwsh` 使用 `-NoProfile`，不会自动加载用户 profile；需要的模块应在命令中显式 `Import-Module`。跨调用状态使用 minimal 的持久 `pwsh` 或官方 PowerShell 持久终端。
-- `read-only` 的 ConstrainedLanguage 限制 .NET 非核心类型、`Add-Type`、COM、反射等能力；workspace-write 或主机策略也可能限制操作。保留 pwsh 不会绕过沙箱或获得管理员权限。
-- 跨 Bash/PowerShell 进程传递的是字节/文本，不是活对象；需要结构化结果时显式 `ConvertTo-Json`，回到 PowerShell后再 `ConvertFrom-Json`。
-- 旧版或仅有 Bash 的会话仍可显式启动子进程：`pwsh.exe -NoLogo -NoProfile -NonInteractive -Command '$items = 1, 2, 3; $items | ForEach-Object { $_ * 2 }'`。外层单引号防止 Bash 展开 `$`；复杂脚本用 `-File` 加 Windows 路径或 UTF-16LE Base64 `-EncodedCommand`。子进程不保留 pwsh 状态，仍受父进程沙箱约束；遇到权限拒绝不要换 shell 重试。
+- `read-only` 的 ConstrainedLanguage 限制 .NET 非核心类型、静态调用、`Add-Type`、COM、反射等能力（可能报 "only core types"）；workspace-write 或主机策略也可能限制操作。两种受限模式下程序通常都无法打开命名管道，因此通过管道 stdio 捕获其他原生程序输出时可能报 `EPERM`。保留 pwsh 不会绕过沙箱或获得管理员权限。
+- 跨 Bash/PowerShell 进程传递的是字节/文本，不是活对象；需要结构化结果时显式 `ConvertTo-Json`，回到 PowerShell 后再 `ConvertFrom-Json`。
+- 旧版或仅有 Bash 的会话仍可显式启动子进程：`pwsh.exe -NoLogo -NoProfile -NonInteractive -Command '$items = 1, 2, 3; $items | ForEach-Object { $_ * 2 }'`（要求 `pwsh.exe` 在 `PATH` 中）。外层单引号防止 Bash 展开 `$`；复杂脚本用 `-File` 加 Windows 路径，或使用 UTF-16LE Base64 的 `-EncodedCommand`。子进程不保留 pwsh 状态，仍受父进程沙箱约束；遇到权限拒绝不要换 shell 重试。
 
-默认继续使用 Bash 处理常规命令和 Coreutils；涉及 Windows 原生管理或 PowerShell 对象处理时使用 `pwsh`。无需取消本插件或在同一 shell provider 上切换方言。
+默认继续使用 Bash 处理常规命令和 Coreutils；涉及 Windows 原生管理或 PowerShell 对象处理时使用 `pwsh`。无需取消本插件或在同一 shell provider 上切换方言。若当前会话只提供其中一种工具，就按实际可用的工具工作，并如实说明未验证的另一部分。
+
+## 在项目中提供 AGENTS.md（范例）
+
+将下面的短范例保存到目标项目根目录的 `AGENTS.md`，让 Agent 默认使用 Bash、仅在必要时使用 pwsh。`standard`、`ptc`、`cordis` 会自动加载项目指令；`minimal` 不会，需要把约定放入任务提示或另行配置指令插件。本仓库仅提供范例，不附带根 `AGENTS.md`。
+
+```markdown
+# AGENTS.md
+
+- 读取、搜索和编辑文件优先使用专用工具。
+- 需要 Shell 时默认用 `bash` 执行 Git、构建、测试和常规命令，不额外套 PowerShell。
+- 仅在需要 PowerShell cmdlet、对象管道或 Windows 原生管理时使用 `pwsh`。
+- Bash 使用 `/d/path` 等 Git Bash 路径；正确引用含空格的路径和字面通配符。
+- 一次性调用不保留状态，持久 Shell 之间不共享状态；仅使用当前可用工具。
+- 遇到权限或沙箱拒绝，不切换 Shell 绕过；按工具说明处理并报告。
+- 修改后运行相关测试，简要说明结果和未验证项。
+```
 
 ## 故障排查
 
-解析失败时，执行器会抛出包含以下内容的诊断信息：实际检查过的 `bash.exe` 候选路径、检查过的 Coreutils 命令目录、以及安装指引。遇到时：
+解析失败时，执行器会抛出包含各组件状态的诊断信息：已经找到的组件会报告为 `已找到 Bash：<路径>` 或 `已找到 Coreutils 命令目录：<路径>`；未找到且显式配置了路径时指出该配置不存在、不可读取或不完整，未显式配置时列出实际检查过的候选路径/目录；有被跳过的非 POSIX bash 候选（如 WSL）时单独列出；最后给出安装指引与可配置字段。诊断语言随 `LC_ALL`/`LC_MESSAGES`/`LANG` 是否为 `zh*` 选择中文或英文。解析只检查候选存在且可读，不保证它一定能执行或能配合运行。遇到失败时：
 
 1. 确认 `bash.exe` 可在 Git Bash/MSYS2 中直接运行。
-2. 确认 Coreutils 命令目录中存在 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe`。
-3. 在插件行中显式设置 `bashPath`、`coreutilsPath` 或 `coreutilsBinPath`。
+2. 确认 Coreutils 命令目录中存在 `ls.exe`、`cat.exe`、`grep.exe`、`find.exe`（该目录本身必须直接包含它们）。
+3. 在插件行中显式设置 `bashPath`、`coreutilsPath` 或 `coreutilsBinPath`，并确保显式路径存在；`coreutilsBinPath` 指向直接包含上述可执行文件的目录，`coreutilsPath` 可指向 `coreutils.exe` 或其安装目录。
 
-仓库自带两个自检脚本（需要 Node.js）：
+仓库自带以下自检脚本（需要 Node.js 24.22.0 或更高；运行 `npm ci` 或 `npm install` 安装开发依赖后可用）：
 
 ```bash
-node scripts/test-resolve.mjs   # 验证 runtime 解析与真实 bash 执行
-node scripts/probe.mjs          # 在受控 PATH 下探测 bash + Coreutils 组合
+node scripts/test-resolve.mjs   # 等价于 npm run test:runtime：验证 runtime 解析与真实 bash 执行
+node scripts/probe.mjs          # 解析本机运行时并在其环境中探测 bash + Coreutils，输出 JSON
 ```
+
+`probe.mjs` 可用环境变量 `DSH_BASH_PATH`、`DSH_COREUTILS_BIN` 覆盖待探测的 Bash 与 Coreutils 命令目录，打印解析结果、子进程输出与退出状态，并以探测到的命令状态退出。
 
 ## Windows 注意事项
 
 Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft Coreutils 遵循 Windows 的 ACL 与进程语义，因此不要假设 POSIX 信号、`/dev/null`、Unix 权限以及所有 GNU 工具的行为与 Linux 上完全一致。
 
-其它已验证的差异：
+其它需要注意的差异：
 
-- uutils `find` 会按 Windows 习惯自行展开 `-name`/`-path` 等谓词的通配符，`find . -name '*.txt'` 报 `unknown predicate`；`-iname` 不受影响。默认 `findProvider: 'gnu'` 已用 GNU find 遮蔽规避。`find`/`grep -r` 的相对路径输出前缀是 `.\` 而非 `./`。
-- 通过 PATH 发现的 bash 候选要求带 POSIX 仿真标记（`msys-2.0.dll`/`cygwin1.dll`，位于同目录或其 `usr\bin`），因此 WSL 启动器 `C:\Windows\System32\bash.exe` 会被跳过；解析失败的诊断信息会列出被跳过的候选。
+- uutils `find` 在部分版本/调用方式下会按 Windows 习惯提前展开 `-name`/`-path` 等谓词中的通配符，可能让 `find . -name '*.txt'` 报 `unknown predicate` 之类错误；但并非所有版本都会复现：本机 Microsoft Coreutils 0.11.0（uutils find 0.10.0）上，在 PowerShell 与使用本插件相同运行环境的 Git Bash 中实测 `find . -name '*.txt'` 均正常返回 `.\sub\target.txt`（退出码 0），`-iname '*.TXT'` 也正常。默认 `findProvider: 'gnu'` 仍会用 GNU find shim 统一到 GNU findutils 语义；若想直接用 Coreutils 的 find，可设 `findProvider: 'coreutils'` 并针对所用版本验证所需谓词。找不到 GNU find 时的回退行为见上文。
+- 相对路径的输出前缀不要写死：同一台机器实测 GNU find（经 shim）的 `find . -name '*.txt'` 输出 `./sub/target.txt`，而 Coreutils 的 `find .` 与 `grep -r x .` 输出 `.\sub\target.txt`、`.\sub\other.log:x`。前缀会随工具、版本与传入路径而变化，脚本应显式规范化路径分隔符，而不是按固定的 `./` 或 `.\` 前缀做字面匹配。
+- 通过 `PATH` 发现的 bash 候选要求带 POSIX 仿真标记（`msys-2.0.dll`/`cygwin1.dll`，位于候选同目录或其上一级的 `usr\bin`），因此 WSL 启动器 `C:\Windows\System32\bash.exe` 会在 PATH 发现阶段被跳过；显式 `bashPath` 与内置的标准安装位置候选不做这项标记过滤。解析失败且有被跳过候选时，诊断信息会单独列出它们。
 
 ## 兼容性
 
-2.3.1 支持 DSH `0.3.0-rc.1` 与 `0.3.0-rc.2`（已与官方 rc.2 包逐项比对，四个预设的非 Shell 配置完全一致；rc.2 仅新增本包不触碰的 `chat` 预设），并覆盖 `^0.3.0-rc.1` 范围内的后续 `0.3.x`（含 `0.3.0` 正式版）。本包会替换四个内置预设的完整配置；只验证 Shell 命令可执行，不足以证明其他 DSH 版本的预设和沙箱行为兼容。宿主升级会改动预设清单，例如 0.3.0 新增 `chat` 预设，本包镜像的 `ptc`/`minimal`/`cordis` 序号随之后移，因此每个 DSH 版本都需要对应的插件版本；仍在使用旧宿主的用户请固定安装 `dsh-coreutils-bash@2.1.0`（DSH `0.2.3-alpha.3`）。
+2.4.0 声明并验证支持 DSH `0.3.0-rc.4`：`engines.dsh` 精确限定为 `0.3.0-rc.4`（DSH 相关 peer 依赖同样固定到该版本），不声明向后或向前的版本范围。官方 `@deepseek-ai/dsh-web-app` 的四个预设补丁与根补丁在 rc.1–rc.4 之间逐字节相同，本包镜像的四个预设也以 rc.4 为基线逐项核对了 Shell 行与所有非 Shell 配置；但这只说明这些被镜像的文件相同，不足以据此声称 rc.1/rc.2 上的完整执行链（执行器 API、工具 schema、沙箱等）同样兼容。精确的 `engines.dsh` 可避免未知的未来版本误加载这份镜像覆写：宿主升级可能改变预设清单、Shell 行或执行器行为，每个 DSH 版本都需要对应的检查与匹配的插件版本。
 
-升级 DSH 时，可用 `npm pack @deepseek-ai/dsh-web-app@<目标版本>` 获取宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录> --version <目标版本>`（不传 `--version` 时按基线 `0.3.0-rc.1` 校验）。它逐项比较四个预设的所有非 Shell 配置，包括顺序和 Loader 表达式。
+- 仍在使用 DSH `0.3.0-rc.1` 或 `0.3.0-rc.2`：固定安装 `dsh-coreutils-bash@2.3.1`。
+- 仍在使用 DSH `0.2.3-alpha.3`：固定安装 `dsh-coreutils-bash@2.1.0`。
+
+升级 DSH 或核对新宿主时，可用 `npm pack @deepseek-ai/dsh-web-app@<目标版本>` 获取宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。带 `--upstream` 时默认读取该包 `package.json` 的版本；若同时给出 `--version <目标版本>`，脚本会要求两者一致。不传 `--upstream` 时按固定的 `0.3.0-rc.4` 基线校验。脚本只接受已验证的宿主版本 `0.3.0-rc.1`–`0.3.0-rc.4`：未知版本（例如未来的 `rc.5` 或 `0.3.0` 正式版）会被明确拒绝，并提示先重新审计 Shell 覆写、更新基线，而不会仅凭行看起来相似就放行。校验时先检查上游四个预设的 Shell 行契约（Shell 行未被重命名、移除或改变默认结构），再逐项比较所有非 Shell 配置，包括顺序和 Loader 表达式。
 
 ## 开发
 
-在 Windows 上安装开发依赖后运行：
+在 Windows 上安装开发依赖后运行。需要 Node.js 24.22.0 或更高（`engines.node` 为 `>=24.22.0`，本机在 Node 24.22.0 上验证）；仓库带有 `package-lock.json`，优先用 `npm ci` 按锁文件安装，首次搭建或需要更新依赖时 `npm install` 同样可用：
 
 ```powershell
-npm install
+npm ci
 npm test
 npm run test:runtime
 npm run test:pwsh
+npm run test:native   # 可选：在当前 DSH 环境中验证安装版本的原生文件结果协议
 ```
 
-`npm test` 检查预设结构，并通过模拟的宿主进程验证 argv、环境、沙箱拒绝、取消、后台和持久终端启动。后两条命令分别运行本机的 Bash/Coreutils 和 PowerShell；它们不是操作系统沙箱的端到端测试。
-- `scripts/test-resolve.mjs` — runtime 解析与真实 bash 执行的自检。
-- `scripts/probe.mjs` — 受控 PATH 环境下的 bash + Coreutils 探测。
-- `scripts/load-installed.mjs` — 从已安装 profile 加载执行器模块做冒烟检查。
+`npm test` 运行 `scripts/test-unit.mjs`、`scripts/test-executor.mjs`、`scripts/test-patch.mjs` 与 `scripts/parse-patch.mjs`：检查预设结构，通过模拟的宿主进程验证 argv、环境、沙箱拒绝、取消、后台和持久终端启动，并用内嵌的官方预设夹具校验补丁检查器。`npm run test:runtime` 与 `npm run test:pwsh` 分别运行本机的 Bash/Coreutils 和 PowerShell；它们不是操作系统沙箱的端到端测试，且 `test:pwsh` 在找不到 `pwsh.exe` 时会跳过（退出码 0）。
+
+- `scripts/test-unit.mjs` — `PATH` 大小写与环境改写（覆盖调用方同名变量但不修改输入对象）、GNU find shim 的内容校验/隔离缓存/刷新/临时文件清理、重命名 PATH 目录与 `coreutils.exe` 发行标记发现、引号及相对配置规范化、无效路径与无效 provider 的失败关闭、终端默认参数等单元检查。
+- `scripts/test-executor.mjs` — 用模拟宿主验证全访问/受限模式的 argv 与策略、拒绝直接 argv 绕过、失败关闭、runner 失败优先、取消、后台读取/终止以及持久终端启动路径（不创建真实 PTY）；还覆盖 `program` 报告配置的 bash、运行时缓存在必需工具被移除或配置变化后重新校验、部分原始终端配置的默认值，以及终端枚举、`backendType` 与读取边界校验。
+- `scripts/parse-patch.mjs` — 校验补丁的 Shell 行及四个预设的非 Shell 配置；不传 `--upstream` 时对照内置的固定基线摘要（默认基线 `0.3.0-rc.4`）；传入 `--upstream` 时先校验上游四个预设的 Shell 行契约（未被重命名、移除或改变默认结构），再与目标宿主包逐项比对非 Shell 配置。`--version` 可指定期望版本；与 `--upstream` 同用时校验解压包 `package.json` 的版本，省略时取该 manifest 的版本。只接受已验证的 `0.3.0-rc.1`–`0.3.0-rc.4` 宿主版本，未知版本直接报错，需先重审并更新基线。
+- `scripts/test-patch.mjs` — 用内嵌的官方 rc.4 预设夹具和临时变异副本测试 `parse-patch.mjs` 的判定：接受完整官方夹具与固定基线的项目补丁、拒绝未知宿主版本、缺失或替换的 Shell 行、被削弱的 `shell`/`terminals` 隔离、错误的持久后端配对、版本不匹配及非法参数；由 `npm test` 调用。
+- 文件工具校验额外拒绝误改原生开关、替换/重复/移除官方文件工具及上游漂移，原有完整非 Shell 基线仍不变。`npm run test:native` 通过 `DSH_NODE_EXECUTABLE` 加载 `DSH_INSTALL_DIR` 的官方模块，验证预设注册与文件结果的显示元数据和回放协议；不是界面截图或插件安装验收。缺少当前 DSH 环境或版本不匹配会明确失败，不会静默跳过。
+- `scripts/test-resolve.mjs` —（`npm run test:runtime`）解析本机运行时并真实执行 Bash/Coreutils、GNU find 与 WSL 守卫检查；还用 `cygpath -w` 核实 `command -v ls` 确实落在解析出的 Coreutils 目录。
+- `scripts/test-pwsh.mjs` —（`npm run test:pwsh`）原生 PowerShell 冒烟测试；找不到可用的 `pwsh.exe` 时跳过。
+- `scripts/probe.mjs` — 在解析出的运行时环境中探测 Bash、Coreutils、GNU find 等命令并输出 JSON；支持 `DSH_BASH_PATH`、`DSH_COREUTILS_BIN`。
+- `scripts/load-installed.mjs` — 从已安装 profile 解析并导入 `dsh-coreutils-bash/executor` 与 `dsh-coreutils-bash/terminal` 做导出冒烟检查；用法 `node scripts/load-installed.mjs <profile目录>`，或先设置 `DSH_PROFILE_DIR`。
 
 ## 开源协议
 

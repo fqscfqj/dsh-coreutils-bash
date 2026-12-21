@@ -1,14 +1,14 @@
-import { accessSync, constants, copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, basename } from 'node:path'
+import { dirname, join, basename, resolve } from 'node:path'
 
 const REQUIRED_UTILITIES = ['ls.exe', 'cat.exe', 'grep.exe', 'find.exe']
 const DEFAULT_BASH_ARGS = ['--noprofile', '--norc', '-c']
 const FIND_PROVIDERS = ['gnu', 'coreutils']
-// uutils find expands `-name` wildcards itself on Windows, so plain
-// `find . -name '*.txt'` fails with "unknown predicate". A one-file directory
-// holding a copy of the GNU find shipped next to bash shadows only that
-// binary on PATH; every other utility still resolves to Coreutils.
+// Some uutils find versions expand wildcard predicates on Windows before
+// parsing them. Shadow only find with the GNU executable shipped next to
+// Bash for consistent predicate semantics; other utilities stay Coreutils.
 const GNU_FIND_DIRECTORY = join(tmpdir(), 'dsh-coreutils-bash-gnu-find')
 let warnedGnuFindUnavailable = false
 
@@ -130,18 +130,26 @@ function coreutilsBinCandidates(config, env) {
   if (configuredBin) return [configuredBin]
   if (configured) return configuredCoreutilsBinCandidates(configured)
   return unique([
-    ...roots.flatMap((root) => [root, join(root, 'bin'), join(root, 'cmd')])
+    ...roots.flatMap((root) => [root, join(root, 'bin'), join(root, 'cmd')]),
+    // A renamed/custom PATH directory is also valid when its distribution
+    // contains coreutils.exe. Do not mistake Git's GNU utilities for Coreutils.
+    ...pathEntries(env).filter((entry) => coreutilsExecutableCandidates(entry).some(existingFile))
   ])
 }
 
+function coreutilsExecutableCandidates(directory) {
+  return [join(directory, 'coreutils.exe'), join(dirname(directory), 'coreutils.exe')]
+}
+
 function configuredCoreutilsExecutable(configuredPath, coreutilsBinPath) {
-  if (existingFile(configuredPath)) return configuredPath
   const configured = clean(configuredPath)
-  if (configured) {
-    const candidate = [join(configured, 'coreutils.exe'), join(dirname(configured), 'coreutils.exe')].find(existingFile)
-    if (candidate) return candidate
-  }
-  return join(dirname(coreutilsBinPath), 'coreutils.exe')
+  if (existingFile(configured)) return resolve(configured)
+  const candidates = [
+    ...(existingDirectory(configured) ? coreutilsExecutableCandidates(configured) : []),
+    ...coreutilsExecutableCandidates(coreutilsBinPath)
+  ]
+  const executable = candidates.find(existingFile)
+  return executable ? resolve(executable) : null
 }
 
 function completeCoreutilsBin(path) {
@@ -156,29 +164,65 @@ function gnuFindCandidates(bashDirectory) {
   ]
 }
 
-export function ensureGnuFindShim(source, directory = GNU_FIND_DIRECTORY) {
-  const executable = join(directory, 'find.exe')
-  const stampFile = join(directory, 'find.json')
+function digest(value) {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+export function ensureGnuFindShim(source, directory) {
+  let staged
+  let stagedStamp
+  let matchesSource = () => false
   try {
-    const stat = statSync(source)
-    const stamp = JSON.stringify({ source, size: stat.size, mtimeMs: stat.mtimeMs })
-    try {
-      if (existingFile(executable) && readFileSync(stampFile, 'utf8') === stamp) return directory
-    } catch { /* refresh the copy below */ }
+    const sourcePath = clean(source)
+    if (!sourcePath) return null
+    const absoluteSource = resolve(sourcePath)
+    const stat = statSync(absoluteSource)
+    if (!stat.isFile()) return null
+    const bytes = readFileSync(absoluteSource)
+    const hash = digest(bytes)
+    const stamp = JSON.stringify({ source: absoluteSource, size: bytes.length, mtimeMs: stat.mtimeMs, hash })
+    // Immutable, source-specific default directories prevent two Git/MSYS
+    // installations (or a running locked executable) from corrupting each other.
+    const sourceKey = process.platform === 'win32' ? absoluteSource.toLowerCase() : absoluteSource
+    directory = resolve(directory ?? join(GNU_FIND_DIRECTORY, digest(`${sourceKey}\0${hash}`).slice(0, 32)))
+    const executable = join(directory, 'find.exe')
+    const stampFile = join(directory, 'find.json')
+    matchesSource = () => {
+      try {
+        const saved = JSON.parse(readFileSync(stampFile, 'utf8'))
+        const savedSource = process.platform === 'win32' ? saved.source.toLowerCase() : saved.source
+        // mtime is diagnostic metadata, not executable identity. Touching an
+        // unchanged source must not try to replace a running Windows image.
+        return savedSource === sourceKey && saved.size === bytes.length && saved.hash === hash && digest(readFileSync(executable)) === hash
+      }
+      catch { return false }
+    }
+    if (matchesSource()) return directory
     mkdirSync(directory, { recursive: true })
-    const staged = join(directory, `.find.exe.${process.pid}.tmp`)
-    copyFileSync(source, staged)
-    rmSync(executable, { force: true })
+    const suffix = `${process.pid}.${randomUUID()}.tmp`
+    staged = join(directory, `.find.exe.${suffix}`)
+    stagedStamp = join(directory, `.find.json.${suffix}`)
+    writeFileSync(staged, bytes, { flag: 'wx', mode: stat.mode & 0o777 })
+    writeFileSync(stagedStamp, stamp, { flag: 'wx' })
+    // Never remove a working executable before its replacement is ready.
     renameSync(staged, executable)
-    writeFileSync(stampFile, stamp)
+    renameSync(stagedStamp, stampFile)
     return directory
   } catch {
-    // A stale copy still behaves like GNU find; only give up with none present.
-    return existingFile(executable) ? directory : null
+    // Another writer may have published this exact source while we staged.
+    if (matchesSource()) return directory
+    // An unknown or stale executable must not silently be placed on PATH.
+    return null
+  } finally {
+    for (const path of [staged, stagedStamp]) {
+      if (path) {
+        try { rmSync(path, { force: true }) } catch { /* best-effort staging cleanup */ }
+      }
+    }
   }
 }
 
-function diagnostic({ bashCandidates, rejectedBashes = [], binCandidates, configuredBash, configuredCoreutils, invalidCoreutilsPath, language }) {
+function diagnostic({ bashCandidates, rejectedBashes = [], binCandidates, configuredBash, configuredCoreutils, invalidCoreutilsPath, bashPath, coreutilsBinPath, language }) {
   const bash = bashCandidates.length > 0 ? bashCandidates.join('\n  ') : '(none)'
   const bins = binCandidates.length > 0 ? binCandidates.join('\n  ') : '(none)'
   const skipped = rejectedBashes.length > 0
@@ -189,18 +233,18 @@ function diagnostic({ bashCandidates, rejectedBashes = [], binCandidates, config
   if (language === 'zh') {
     return [
       'Coreutils Bash 不可用。',
-      configuredBash ? `配置的 bashPath 不存在或不可执行：${configuredBash}` : `已检查的 bash.exe 位置：\n  ${bash}`,
+      bashPath ? `已找到 Bash：${bashPath}` : configuredBash ? `配置的 bashPath 不存在或不可读取：${configuredBash}` : `已检查的 bash.exe 位置：\n  ${bash}`,
       ...(skipped ? [skipped] : []),
-      invalidCoreutilsPath ? `配置的 coreutilsPath 不存在或不是文件：${invalidCoreutilsPath}` : configuredCoreutils ? `配置的 Coreutils 路径不完整：${configuredCoreutils}` : `已检查的 Coreutils 命令目录：\n  ${bins}`,
+      invalidCoreutilsPath ? `配置的 coreutilsPath 不存在或不是可读取的文件/目录：${invalidCoreutilsPath}` : coreutilsBinPath ? `已找到 Coreutils 命令目录：${coreutilsBinPath}` : configuredCoreutils ? `配置的 Coreutils 路径不完整：${configuredCoreutils}` : `已检查的 Coreutils 命令目录：\n  ${bins}`,
       '请安装 Git for Windows 或 MSYS2 提供 bash.exe，并通过 winget install Microsoft.Coreutils 安装 Microsoft Coreutils。',
       '可在插件配置中设置 bashPath、coreutilsPath 或 coreutilsBinPath。'
     ].join('\n')
   }
   return [
     'Coreutils Bash is unavailable.',
-    configuredBash ? `Configured bashPath does not exist or is not executable: ${configuredBash}` : `Checked bash.exe locations:\n  ${bash}`,
+    bashPath ? `Found Bash: ${bashPath}` : configuredBash ? `Configured bashPath does not exist or is not readable: ${configuredBash}` : `Checked bash.exe locations:\n  ${bash}`,
     ...(skipped ? [skipped] : []),
-    invalidCoreutilsPath ? `Configured coreutilsPath does not exist or is not a file: ${invalidCoreutilsPath}` : configuredCoreutils ? `Configured Coreutils path is incomplete: ${configuredCoreutils}` : `Checked Coreutils command directories:\n  ${bins}`,
+    invalidCoreutilsPath ? `Configured coreutilsPath does not exist or is not a readable file/directory: ${invalidCoreutilsPath}` : coreutilsBinPath ? `Found Coreutils command directory: ${coreutilsBinPath}` : configuredCoreutils ? `Configured Coreutils path is incomplete: ${configuredCoreutils}` : `Checked Coreutils command directories:\n  ${bins}`,
     'Install Git for Windows or MSYS2 for bash.exe, then install Microsoft Coreutils with: winget install Microsoft.Coreutils',
     'You can configure bashPath, coreutilsPath, or coreutilsBinPath in the plugin row.'
   ].join('\n')
@@ -212,9 +256,11 @@ export function resolveCoreutilsRuntime(config = {}, env = process.env) {
     throw new Error(`coreutils-bash: findProvider must be 'gnu' or 'coreutils', got '${findProvider}'`)
   }
   const { candidates: bashCandidates, rejected: rejectedBashes } = executableCandidates(config.bashPath, env, ['bash.exe', 'bash'])
-  const bashPath = bashCandidates.find(existingFile)
+  const foundBash = bashCandidates.find(existingFile)
+  const bashPath = foundBash ? resolve(foundBash) : undefined
   const binCandidates = coreutilsBinCandidates(config, env)
-  const coreutilsBinPath = binCandidates.find(completeCoreutilsBin)
+  const foundBin = binCandidates.find(completeCoreutilsBin)
+  const coreutilsBinPath = foundBin ? resolve(foundBin) : undefined
   const configuredCoreutilsPath = clean(config.coreutilsPath)
   const invalidCoreutilsPath = configuredCoreutilsPath && !existingFile(configuredCoreutilsPath) && !existingDirectory(configuredCoreutilsPath) ? configuredCoreutilsPath : undefined
   if (!bashPath || !coreutilsBinPath || invalidCoreutilsPath) {
@@ -225,6 +271,8 @@ export function resolveCoreutilsRuntime(config = {}, env = process.env) {
       configuredBash: clean(config.bashPath),
       configuredCoreutils: clean(config.coreutilsBinPath || config.coreutilsPath),
       invalidCoreutilsPath,
+      bashPath,
+      coreutilsBinPath,
       language: /^(zh|zh[-_])/i.test(env.LC_ALL || env.LC_MESSAGES || env.LANG || '') ? 'zh' : 'en'
     }))
   }
@@ -236,7 +284,7 @@ export function resolveCoreutilsRuntime(config = {}, env = process.env) {
     if (source) gnuFindDirectory = ensureGnuFindShim(source)
     if (!gnuFindDirectory && !warnedGnuFindUnavailable) {
       warnedGnuFindUnavailable = true
-      console.warn(`[dsh-coreutils-bash] GNU find.exe not found next to ${bashPath}; Coreutils find stays first on PATH and its -name predicate is broken on Windows`)
+      console.warn(`[dsh-coreutils-bash] GNU find shim unavailable for ${bashPath}; using Coreutils find, whose wildcard predicates may fail on Windows`)
     }
   }
   return {
@@ -247,6 +295,28 @@ export function resolveCoreutilsRuntime(config = {}, env = process.env) {
     findProvider,
     gnuFindDirectory
   }
+}
+
+export function runtimeFingerprint(runtime) {
+  const paths = [runtime.bashPath, ...REQUIRED_UTILITIES.map((name) => join(runtime.coreutilsBinPath, name))]
+  if (runtime.coreutilsPath) paths.push(runtime.coreutilsPath)
+  if (runtime.findProvider === 'gnu') {
+    paths.push(...gnuFindCandidates(runtime.bashDirectory))
+    if (runtime.gnuFindDirectory) paths.push(join(runtime.gnuFindDirectory, 'find.exe'), join(runtime.gnuFindDirectory, 'find.json'))
+  }
+  return JSON.stringify(paths.map((path) => {
+    try {
+      accessSync(path, constants.R_OK)
+      const stat = statSync(path)
+      return [path, stat.isFile(), stat.size, stat.mtimeMs, stat.ctimeMs]
+    } catch { return [path, null] }
+  }))
+}
+
+export function runtimeNeedsRetry(runtime) {
+  // A missing GNU installation is stable until its candidate files change,
+  // but temporary failure to publish an existing source is not a cache hit.
+  return runtime.findProvider === 'gnu' && !runtime.gnuFindDirectory && gnuFindCandidates(runtime.bashDirectory).some(existingFile)
 }
 
 export function prependRuntimePath(runtime, existingPath = '') {
@@ -266,7 +336,7 @@ export function runtimeEnvironment(runtime, env = {}) {
   const existingPath = pathKey === undefined ? environmentPath() : environmentPath(result)
   // Node sorts environment keys on Windows and keeps only one PATH spelling.
   for (const key of Object.keys(result)) {
-    if (key.toLowerCase() === 'path') delete result[key]
+    if (['path', 'dsh_coreutils_bash', 'dsh_coreutils_bin'].includes(key.toLowerCase())) delete result[key]
   }
   return {
     ...result,

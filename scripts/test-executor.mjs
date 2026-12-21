@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempDisposableSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
@@ -70,7 +71,7 @@ function setup(t, { confine, spawn } = {}) {
       }
     } }
   }
-  const executor = new CoreutilsBashExecutor(ctx, ExecutorConfig({ cwd: runtime.workdir, ...runtime }))
+  const executor = new CoreutilsBashExecutor(ctx, ExecutorConfig({ cwd: runtime.workdir, ...runtime, findProvider: 'coreutils' }))
   return { ...runtime, policy, argv, calls, processes, executor, run: (options) => executor.execute(executor.resolve({ command, ...options })) }
 }
 
@@ -215,7 +216,7 @@ test('background output is incremental and kill terminates the managed handle on
 
 test('persistent terminal uses configured shell, profile-free defaults and the sandbox wrapper', async (t) => {
   const s = fixture(t)
-  const config = TerminalConfig({ shellPath: s.bashPath, coreutilsBinPath: s.coreutilsBinPath })
+  const config = TerminalConfig({ shellPath: s.bashPath, coreutilsBinPath: s.coreutilsBinPath, findProvider: 'coreutils' })
   assert.deepEqual(resolveTerminalConfig(config).shellArgs, ['--noprofile', '--norc', '-i'])
   const customConfig = { ...config, shellArgs: ['--noprofile', '--norc', '-i'] }
   assert.deepEqual(resolveTerminalConfig({ ...config, shellArgs: ['--login', '-i'] }).shellArgs, ['--login', '-i'])
@@ -245,4 +246,153 @@ test('persistent terminal uses configured shell, profile-free defaults and the s
   assert.equal(spawn.env.DSH_COREUTILS_BIN, s.coreutilsBinPath)
   assert.equal(spawn.env.NO_COLOR, '1')
   assert.equal(spawn.env.PS1, 'dsh> ')
+})
+
+test('program reports the configured executable, not an unrelated PATH Bash', (t) => {
+  const s = setup(t)
+  assert.deepEqual(s.executor.program, { dialect: 'bash', executable: s.bashPath })
+})
+
+test('runtime cache revalidates files and never dispatches with a removed required utility', async (t) => {
+  const s = setup(t)
+  const cached = s.executor.runtime()
+  assert.equal(s.executor.runtime(), cached)
+  const utility = join(s.coreutilsBinPath, 'grep.exe')
+  rmSync(utility)
+  assert.throws(() => s.executor.runtime(), /Coreutils path is incomplete/)
+  assert.equal(s.calls.spawn.length, 0)
+  writeFileSync(utility, 'replacement')
+  assert.notEqual(s.executor.runtime(), cached)
+})
+
+test('runtime cache detects live configuration changes', (t) => {
+  const s = setup(t)
+  const cached = s.executor.runtime()
+  s.executor.config.findProvider = { get: () => 'gnu' }
+  writeFileSync(join(s.bashDirectory, 'find.exe'), '')
+  const changed = s.executor.runtime()
+  assert.notEqual(changed, cached)
+  assert.equal(changed.findProvider, 'gnu')
+  t.after(() => { if (changed.gnuFindDirectory) rmSync(changed.gnuFindDirectory, { recursive: true, force: true }) })
+})
+
+test('runtime retries GNU shim publication after a temporary directory failure recovers', (t) => {
+  const s = setup(t)
+  const source = join(s.bashDirectory, 'find.exe')
+  const content = Buffer.from('temporary-shim-failure-test')
+  writeFileSync(source, content)
+  const digest = (value) => createHash('sha256').update(value).digest('hex')
+  const sourceKey = process.platform === 'win32' ? source.toLowerCase() : source
+  const shim = join(tmpdir(), 'dsh-coreutils-bash-gnu-find', digest(`${sourceKey}\0${digest(content)}`).slice(0, 32))
+  mkdirSync(join(tmpdir(), 'dsh-coreutils-bash-gnu-find'), { recursive: true })
+  writeFileSync(shim, 'blocks mkdir')
+  t.after(() => rmSync(shim, { recursive: true, force: true }))
+  s.executor.config.findProvider = { get: () => 'gnu' }
+  assert.equal(s.executor.runtime().gnuFindDirectory, null)
+  rmSync(shim)
+  const recovered = s.executor.runtime()
+  assert.equal(recovered.gnuFindDirectory, shim)
+  assert.equal(s.executor.runtime(), recovered)
+})
+
+test('runtime revalidates an explicitly configured coreutils.exe after it is removed', (t) => {
+  const s = setup(t)
+  const executable = join(s.coreutilsBinPath, 'coreutils.exe')
+  writeFileSync(executable, '')
+  s.executor.config.coreutilsPath = executable
+  assert.equal(s.executor.runtime().coreutilsPath, executable)
+  rmSync(executable)
+  assert.throws(() => s.executor.runtime(), /coreutilsPath does not exist/)
+})
+
+test('terminal resolves partial raw config and treats whitespace shellPath as unset', (t) => {
+  const s = fixture(t)
+  const resolved = resolveTerminalConfig({ ...s, shellPath: '  ', findProvider: 'coreutils' })
+  assert.equal(resolved.shellPath, s.bashPath)
+  assert.equal(resolved.rows, 40)
+  assert.equal(resolved.timeoutMs, 30000)
+  assert.deepEqual(resolved.shellArgs, ['--noprofile', '--norc', '-i'])
+})
+
+for (const [field, values] of [
+  ['rows', [0, -1, 1.5, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]],
+  ['idleSilenceMs', [0, -1, 1.5]],
+  ['disposeGraceMs', [0, 1.5, 2147483648]],
+  ['timeoutMs', [0, 2147483648]],
+  ['promptTailGraceMs', [-1, 1, 1.5]],
+  ['handoffGraceMs', [0, 1]]
+]) {
+  test(`terminal rejects invalid ${field} before resolving runtime or allocating a PTY`, () => {
+    for (const value of values) {
+      assert.throws(() => resolveTerminalConfig({ [field]: value }), new RegExp(field))
+    }
+  })
+}
+
+test('terminal validates enums, backend name, and composable read bounds', () => {
+  assert.throws(() => resolveTerminalConfig({ backendType: '  ' }), /backendType/)
+  assert.throws(() => resolveTerminalConfig({ shellDialect: 'pwsh' }), /shellDialect/)
+  assert.throws(() => resolveTerminalConfig({ findProvider: 'busybox' }), /findProvider/)
+  assert.throws(() => resolveTerminalConfig({ scrollbackMaxBytes: 1, maxReadBytes: 2 }), /maxReadBytes/)
+})
+
+test('timeout during confinement reports expiry and never spawns a late runner', async (t) => {
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const s = setup(t, { async confine(wrap) {
+    entered.resolve()
+    await release.promise
+    return wrap
+  } })
+  const pending = s.run({ timeoutMs: 25 })
+  await entered.promise
+  const execution = await pending
+  const result = await execution.result()
+  assert.equal(result.timedOut, true)
+  assert.equal(result.aborted, false)
+  release.resolve()
+  await new Promise(setImmediate)
+  assert.deepEqual(s.calls.spawn, [])
+})
+
+test('persistent terminal never falls back when restricted confinement is missing or rejected', async (t) => {
+  const s = fixture(t)
+  const refused = new Error('terminal confinement unavailable')
+  for (const sandbox of [undefined, { async confine() { throw refused } }]) {
+    let backend
+    let spawns = 0
+    const ctx = {
+      terminals: { registerBackend(value) { backend = value } },
+      sandboxPolicy: { resolve: () => ({ mode: 'read-only', workspaceRoot: s.workdir }) },
+      get: () => sandbox,
+      subprocess: { async spawnTerminal() { spawns += 1; throw new Error('must not spawn') } }
+    }
+    applyTerminal(ctx, { ...s, findProvider: 'coreutils' })
+    const owner = { id: 'terminal-owner', session: {}, ctx: { on() {} } }
+    await assert.rejects(backend.spawn({ owner, cwd: s.workdir, sessionId: 'test' }),
+      sandbox ? (error) => error === refused : { code: 'NO_SANDBOX' })
+    assert.equal(spawns, 0)
+  }
+})
+
+test('persistent terminal caller cancellation after confinement prevents PTY allocation', async (t) => {
+  const s = fixture(t)
+  const controller = new AbortController()
+  const cancelled = new Error('terminal startup cancelled')
+  let backend
+  let spawns = 0
+  const sandbox = { async confine(argv) {
+    controller.abort(cancelled)
+    return { argv }
+  } }
+  const ctx = {
+    terminals: { registerBackend(value) { backend = value } },
+    sandboxPolicy: { resolve: () => ({ mode: 'workspace-write', workspaceRoot: s.workdir }) },
+    get: () => sandbox,
+    subprocess: { async spawnTerminal() { spawns += 1 } }
+  }
+  applyTerminal(ctx, { ...s, findProvider: 'coreutils' })
+  const owner = { id: 'terminal-owner', session: {}, ctx: { on() {} } }
+  await assert.rejects(backend.spawn({ owner, cwd: s.workdir, sessionId: 'test', signal: controller.signal }), (error) => error === cancelled)
+  assert.equal(spawns, 0)
 })
