@@ -1,7 +1,7 @@
-# Web presets mirror @deepseek-ai/dsh-web-app 0.3.0-rc.4 outside the intentionally
+# Web presets mirror @deepseek-ai/dsh-web-app 0.3.0-rc.5 outside the intentionally
 # replaced shell rows. The official four preset patches and root patch were unchanged
-# from rc.1 through rc.4. The Loader replaces each preset config in full; check the
-# overrides against rc.4 with scripts/parse-patch.mjs.
+# from rc.1 through rc.5. The Loader replaces each preset config in full; check the
+# overrides against rc.5 with scripts/parse-patch.mjs.
 
 # Keep the root sandbox executor available for permission-presets, which mounts
 # in the root context and requires ctx.shell. Preset-local shell isolation below

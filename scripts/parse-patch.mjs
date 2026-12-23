@@ -6,13 +6,13 @@ import { parseArgs } from 'node:util'
 import { parseDocument } from 'yaml'
 
 const upstream = '@deepseek-ai/dsh-web-app'
-const defaultVersion = '0.3.0-rc.4'
+const defaultVersion = '0.3.0-rc.5'
 // The four official preset files and the root patch have identical bytes in these
 // releases. Do not accept a later manifest merely because its selected rows look
 // similar: a new host release needs an explicit audit and baseline update first.
-const verifiedVersions = ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4']
+const verifiedVersions = ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5']
 // SHA-256 of canonical non-shell declarations from the official Web app.
-// The four presets were identical from rc.1 through rc.4; this is the rc.4 baseline.
+// The four presets were identical from rc.1 through rc.5; this is the rc.5 baseline.
 // Pass --upstream <package-dir> to compare directly against an unpacked release.
 const reference = {
   standard: '2e978ca2fab9e7398a7c1e8e39e929fd4d463bd43c19f7dd7fdc2c9331bf6a4e',
@@ -75,7 +75,7 @@ function withoutDescription(row) {
   return copy
 }
 
-// These are the rc.4 shell rows that the local overrides replace. Check them before
+// These are the rc.5 shell rows that the local overrides replace. Check them before
 // stripping so an upstream rename/removal/new default cannot silently pass merely
 // because the old id is in an ignore list.
 function assertUpstreamShellRows(id, plugins) {
@@ -83,43 +83,43 @@ function assertUpstreamShellRows(id, plugins) {
   const nonWin32Only = expr("process.platform !== 'win32'")
   if (id === 'minimal') {
     const group = plugins.find(plugin => plugin.id === 'persistent-shell')
-    assert.ok(group, `${id}: rc.4 upstream is missing the persistent-shell group`)
+    assert.ok(group, `${id}: rc.5 upstream is missing the persistent-shell group`)
     const { config, ...meta } = group
     assert.deepEqual(meta, {
       id: 'persistent-shell', name: 'cordis:group', group: true, isolate: { terminals: true },
-    }, `${id}: rc.4 upstream terminal group changed; re-audit the overrides before updating the baseline`)
+    }, `${id}: rc.5 upstream terminal group changed; re-audit the overrides before updating the baseline`)
     assert.deepEqual(config.map(plugin => plugin.id),
       ['pty', 'terminal-bash', 'persistent-bash', 'terminal-pwsh', 'persistent-pwsh'],
-      `${id}: rc.4 upstream persistent terminal rows changed; re-audit the overrides before updating the baseline`)
+      `${id}: rc.5 upstream persistent terminal rows changed; re-audit the overrides before updating the baseline`)
     const [pty, bashTerminal, persistentBash, pwshTerminal, persistentPwsh] = config
     assert.deepEqual(pty, { id: 'pty', name: '@deepseek-ai/dsh-terminal' })
     assert.deepEqual(bashTerminal, {
       id: 'terminal-bash', name: '@deepseek-ai/dsh-terminal-bash', disabled: win32Only,
       config: { timeoutMs: 300000 },
-    }, `${id}: rc.4 upstream Bash terminal changed`)
+    }, `${id}: rc.5 upstream Bash terminal changed`)
     assert.deepEqual(pwshTerminal, {
       id: 'terminal-pwsh', name: '@deepseek-ai/dsh-terminal-bash', disabled: nonWin32Only,
       config: { shellDialect: 'pwsh', timeoutMs: 300000 },
-    }, `${id}: rc.4 upstream pwsh terminal changed`)
+    }, `${id}: rc.5 upstream pwsh terminal changed`)
     for (const [label, tool, disabled] of [
       ['bash', persistentBash, win32Only],
       ['pwsh', persistentPwsh, nonWin32Only],
     ]) {
       assert.ok(typeof tool.config.description === 'string' && tool.config.description.length > 0,
-        `${id}: rc.4 upstream persistent ${label} description is missing`)
+        `${id}: rc.5 upstream persistent ${label} description is missing`)
       assert.deepEqual(withoutDescription(tool), {
         id: `persistent-${label}`,
         name: `@deepseek-ai/dsh-tool-${label}-persistent`,
         disabled,
         config: { timeoutMs: 300000 },
-      }, `${id}: rc.4 upstream persistent ${label} tool changed`)
+      }, `${id}: rc.5 upstream persistent ${label} tool changed`)
     }
     return
   }
   assert.deepEqual(plugins.filter(plugin => execShellIds.includes(plugin.id)), [
     { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash', disabled: win32Only },
     { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh', disabled: nonWin32Only },
-  ], `${id}: rc.4 upstream one-shot shell rows changed; re-audit the overrides before updating the baseline`)
+  ], `${id}: rc.5 upstream one-shot shell rows changed; re-audit the overrides before updating the baseline`)
 }
 
 function canonical(value) {
@@ -238,4 +238,4 @@ for (const row of rows.slice(2)) {
   }
 }
 
-console.log(`Checked shell topology and all four presets against ${upstream}@${version}${upstreamDir ? ' (direct source comparison)' : ' (pinned rc.4 baseline)'}.`)
+console.log(`Checked shell topology and all four presets against ${upstream}@${version}${upstreamDir ? ' (direct source comparison)' : ' (pinned rc.5 baseline)'}.`)

@@ -12,11 +12,11 @@ const scriptsDir = dirname(fileURLToPath(import.meta.url))
 const validator = join(scriptsDir, 'parse-patch.mjs')
 const projectPatch = join(scriptsDir, '..', 'cordis.patch.yml')
 const upstreamName = '@deepseek-ai/dsh-web-app'
-const baselineVersion = '0.3.0-rc.4'
+const baselineVersion = '0.3.0-rc.5'
 
-// Verbatim official 0.3.0-rc.4 presets, embedded with gzip/base64 so this test is
+// Verbatim official 0.3.0-rc.5 presets, embedded with gzip/base64 so this test is
 // self-contained in the published scripts/*.mjs. The SHA-256 values below anchor
-// the snapshots to the files extracted from the installed ASAR and npm rc.4.
+// the snapshots to npm rc.1–rc.5 (the four files are byte-identical).
 const officialGzip = {
   standard: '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',
   ptc: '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',
@@ -34,7 +34,7 @@ const officialSha256 = {
 const official = Object.fromEntries(Object.entries(officialGzip).map(([id, compressed]) => {
   const bytes = gunzipSync(Buffer.from(compressed, 'base64'))
   assert.equal(createHash('sha256').update(bytes).digest('hex'), officialSha256[id],
-    `Embedded official rc.4 ${id} fixture is corrupt`)
+    `Embedded official rc.5 ${id} fixture is corrupt`)
   return [id, bytes.toString('utf8')]
 }))
 
@@ -105,14 +105,14 @@ function assertRejected(result, pattern) {
   assert.match(result.stderr, pattern)
 }
 
-test('accepts the complete official rc.4 fixture and derives its manifest version', (t) => {
+test('accepts the complete official rc.5 fixture and derives its manifest version', (t) => {
   const dir = makeUpstream(t)
   assertAccepted(run(['--upstream', dir]), baselineVersion)
   assertAccepted(run(['--upstream', dir, '--version', baselineVersion]), baselineVersion)
 })
 
-test('accepts the project patch against the pinned rc.4 baseline', () => {
-  assertAccepted(run([]), baselineVersion, 'pinned rc.4 baseline')
+test('accepts the project patch against the pinned rc.5 baseline', () => {
+  assertAccepted(run([]), baselineVersion, 'pinned rc.5 baseline')
 })
 
 for (const [key, from, to] of [
@@ -164,20 +164,22 @@ test('rejects upstream file-tool drift without changing the official baseline', 
     /standard: native file-tool rows differ from the official contract/)
 })
 
-test('auto-detection reports another known version instead of silently using the default', (t) => {
-  const version = '0.3.0-rc.3'
-  const dir = makeUpstream(t, { version })
-  assertAccepted(run(['--upstream', dir]), version)
-})
+for (const version of ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5']) {
+  test(`accepts audited ${version} and reports its manifest version`, (t) => {
+    const dir = makeUpstream(t, { version })
+    assertAccepted(run(['--upstream', dir]), version)
+    assertAccepted(run(['--version', version]), version, 'pinned rc.5 baseline')
+  })
+}
 
-test('rejects unknown upstream versions even when every rc.4 file is present', (t) => {
-  for (const version of ['0.3.0-rc.5', '0.3.0', '9.9.9']) {
+test('rejects unknown upstream versions even when every rc.5 file is present', (t) => {
+  for (const version of ['0.3.0-rc.0', '0.3.0-rc.6', '0.3.0', '9.9.9']) {
     const dir = makeUpstream(t, { version })
     const pattern = new RegExp(`Unsupported ${escapeRegex(upstreamName)} version ${escapeRegex(version)}; known versions: `)
     assertRejected(run(['--upstream', dir]), pattern)
     assertRejected(run(['--upstream', dir, '--version', version]), pattern)
   }
-  assertRejected(run(['--version', '0.3.0-rc.5']), /Unsupported @deepseek-ai\/dsh-web-app version 0\.3\.0-rc\.5/)
+  assertRejected(run(['--version', '0.3.0-rc.6']), /Unsupported @deepseek-ai\/dsh-web-app version 0\.3\.0-rc\.6/)
 })
 
 test('rejects a missing upstream one-shot shell row instead of filtering the id away', (t) => {
@@ -189,31 +191,31 @@ test('rejects a missing upstream one-shot shell row instead of filtering the id 
   ].join('\n')
   const standard = replaceOnce(official.standard, row, '')
   const dir = makeUpstream(t, { presets: { standard } })
-  assertRejected(run(['--upstream', dir]), /standard: rc\.4 upstream one-shot shell rows changed; re-audit the overrides/)
+  assertRejected(run(['--upstream', dir]), /standard: rc\.5 upstream one-shot shell rows changed; re-audit the overrides/)
 })
 
 test('rejects an upstream one-shot shell package replacement', (t) => {
   const standard = replaceOnce(official.standard, "name: '@deepseek-ai/dsh-tool-pwsh'", "name: '@example/replacement-pwsh'")
   const dir = makeUpstream(t, { presets: { standard } })
-  assertRejected(run(['--upstream', dir]), /standard: rc\.4 upstream one-shot shell rows changed; re-audit the overrides/)
+  assertRejected(run(['--upstream', dir]), /standard: rc\.5 upstream one-shot shell rows changed; re-audit the overrides/)
 })
 
 test('rejects an upstream persistent tool package replacement', (t) => {
   const minimal = replaceOnce(official.minimal, "name: '@deepseek-ai/dsh-tool-bash-persistent'", "name: '@example/replacement-bash'")
   const dir = makeUpstream(t, { presets: { minimal } })
-  assertRejected(run(['--upstream', dir]), /minimal: rc\.4 upstream persistent bash tool changed/)
+  assertRejected(run(['--upstream', dir]), /minimal: rc\.5 upstream persistent bash tool changed/)
 })
 
 test('rejects an upstream persistent terminal dialect change', (t) => {
   const minimal = replaceOnce(official.minimal, '                  shellDialect: pwsh\n', '                  shellDialect: bash\n')
   const dir = makeUpstream(t, { presets: { minimal } })
-  assertRejected(run(['--upstream', dir]), /minimal: rc\.4 upstream pwsh terminal changed/)
+  assertRejected(run(['--upstream', dir]), /minimal: rc\.5 upstream pwsh terminal changed/)
 })
 
 test('rejects weakened isolation in the upstream minimal terminal group', (t) => {
   const minimal = replaceOnce(official.minimal, 'terminals: true', 'terminals: false')
   const dir = makeUpstream(t, { presets: { minimal } })
-  assertRejected(run(['--upstream', dir]), /minimal: rc\.4 upstream terminal group changed; re-audit the overrides/)
+  assertRejected(run(['--upstream', dir]), /minimal: rc\.5 upstream terminal group changed; re-audit the overrides/)
 })
 
 test('rejects weakened isolation in the project minimal terminal group', (t) => {
@@ -255,7 +257,7 @@ test('rejects an upstream package with the wrong name or explicit version mismat
   assertRejected(run(['--upstream', wrongName]), /Expected an unpacked @deepseek-ai\/dsh-web-app package, got @example\/not-web-app/)
   const wrongVersion = makeUpstream(t)
   assertRejected(run(['--upstream', wrongVersion, '--version', '0.3.0-rc.3']),
-    /Expected @deepseek-ai\/dsh-web-app@0\.3\.0-rc\.3, got 0\.3\.0-rc\.4/)
+    /Expected @deepseek-ai\/dsh-web-app@0\.3\.0-rc\.3, got 0\.3\.0-rc\.5/)
 })
 
 test('reports extra positional arguments as a usage error', () => {

@@ -19,7 +19,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { createRequire } = require('node:module')
 
-const EXPECTED_VERSION = '0.3.0-rc.4'
+const EXPECTED_VERSION = '0.3.0-rc.5'
 const PRESET_IDS = ['standard', 'ptc', 'minimal', 'cordis']
 const STANDARD_PRESET_IDS = ['standard', 'ptc', 'cordis']
 const REPO_ROOT = path.resolve(__dirname, '..')
