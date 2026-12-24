@@ -61,7 +61,7 @@ export class CoreutilsBashExecutor extends SandboxBashExecutor {
     return super.executeArgv(spec, bashCommandArgv(this.runtime(), spec.command), onStarted)
   }
 
-  // Reuse the shipped rc.5 execution seams without reimplementing lifecycle
+  // Reuse the shipped 0.4.0-alpha.1 execution seams without reimplementing lifecycle
   // or sandbox result classification. Re-audit these hooks on host upgrades.
   spawnSpec(spec, argv, stdoutMaxBytes, signal) {
     const spawn = super.spawnSpec(spec, argv, stdoutMaxBytes, signal)

@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const supported = [1, 2, 3, 4, 5].map((rc) => `0.3.0-rc.${rc}`)
+// Only the audited release is simulated. Add a version here only after checking
+// its executor/terminal seams, peer manifests, and framework pins.
+const AUDITED = '0.4.0-alpha.1'
+const supported = [AUDITED]
 const args = process.argv.slice(2)
 if (args.length === 1 && args[0] === '--help') {
   console.log(`Usage: node scripts/test-matrix.mjs [--version ${supported.join('|')}]`)
@@ -21,28 +24,27 @@ const prefix = 'dsh-coreutils-matrix-'
 const tempParent = realpathSync(tmpdir())
 const root = realpathSync(mkdtempSync(join(tempParent, prefix)))
 
-function manifest(version) {
-  const old = supported.indexOf(version) < 2
+function manifest() {
   const framework = {
-    '@deepseek-ai/cordis': old ? '4.2.0' : '4.2.1',
-    '@deepseek-ai/schemastery': old ? '3.20.0' : '3.20.1',
-    '@deepseek-ai/cosmokit': old ? '1.10.0' : '1.10.1',
+    '@deepseek-ai/cordis': '4.2.2-alpha.3',
+    '@deepseek-ai/schemastery': '3.20.2-alpha.3',
+    '@deepseek-ai/cosmokit': '1.10.2-alpha.3',
     ...Object.fromEntries(['group', 'include', 'loader'].map((name) => [
-      `@deepseek-ai/cordis-plugin-${name}`, old ? '1.2.0' : '1.2.1'
+      `@deepseek-ai/cordis-plugin-${name}`, '1.2.2-alpha.3'
     ]))
   }
   const packages = ['bash-sandbox', 'pwsh-sandbox', 'terminal-bash', 'tool-pwsh', 'tool-pwsh-persistent']
   return {
-    name: `dsh-coreutils-matrix-rc${supported.indexOf(version) + 1}`,
+    name: 'dsh-coreutils-matrix-0-4-0-alpha-1',
     version: '1.0.0',
     private: true,
     type: 'module',
     dependencies: {
       ...framework,
-      ...Object.fromEntries(packages.map((name) => [`@deepseek-ai/dsh-${name}`, version]))
+      ...Object.fromEntries(packages.map((name) => [`@deepseek-ai/dsh-${name}`, AUDITED]))
     },
-    // Pin the historical framework patches, including transitive/optional peers.
-    // Otherwise npm can select a newer group peer incompatible with Cordis 4.2.0.
+    // Pin the alpha framework closure, including transitive/optional peers, to
+    // the same versions shipped by the audited DSH release.
     overrides: framework
   }
 }
@@ -81,8 +83,15 @@ function verifyLock(cwd, expected) {
   const dsh = Object.entries(lock.packages).filter(([path]) => /(?:^|\/)node_modules\/@deepseek-ai\/dsh(?:-|$)/.test(path))
   assert.ok(dsh.length > 0, 'lockfile contains no DSH packages')
   for (const [path, entry] of dsh) assert.equal(entry.version, expected, `mixed DSH dependency: ${path}`)
-  for (const [name, version] of Object.entries(manifest(expected).dependencies)) {
+  const dependencies = manifest().dependencies
+  for (const [name, version] of Object.entries(dependencies)) {
     assert.equal(lock.packages[`node_modules/${name}`]?.version, version, `unexpected dependency: ${name}`)
+    if (name.startsWith('@deepseek-ai/dsh-')) continue
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const entries = Object.entries(lock.packages)
+      .filter(([path]) => new RegExp(`(?:^|/)node_modules/${escaped}$`).test(path))
+    assert.ok(entries.length > 0, `lockfile contains no ${name}`)
+    for (const [path, entry] of entries) assert.equal(entry.version, version, `mixed framework dependency: ${path}`)
   }
   return dsh.length
 }
@@ -98,14 +107,14 @@ function cleanup() {
 try {
   console.log(`Matrix workspace: ${root}`)
   for (const version of versions) {
-    const cwd = join(root, version)
+    const cwd = root
     mkdirSync(join(cwd, 'scripts'), { recursive: true })
     for (const file of ['executor.js', 'terminal.js', 'resolve.js', 'scripts/test-executor.mjs']) {
       copyFileSync(join(source, file), join(cwd, file))
     }
-    writeFileSync(join(cwd, 'package.json'), JSON.stringify(manifest(version), null, 2) + '\n')
+    writeFileSync(join(cwd, 'package.json'), JSON.stringify(manifest(), null, 2) + '\n')
     install(cwd, join(cwd, 'install.log'))
-    const count = verifyLock(cwd, version)
+    const count = verifyLock(cwd, AUDITED)
     const log = join(cwd, 'test.log')
     run(process.execPath, ['--test', '--test-reporter=tap', 'scripts/test-executor.mjs'], cwd, log)
     const output = readFileSync(log, 'utf8')
@@ -115,7 +124,7 @@ try {
     console.log(`${version}: 27/27 passed; ${count} DSH dependencies, all ${version}`)
   }
   cleanup()
-  console.log(`Matrix passed (${versions.length * 27} tests); temporary workspace removed`)
+  console.log(`Matrix passed (${AUDITED}, ${versions.length * 27} tests); temporary workspace removed`)
 } catch (error) {
   console.error(error)
   console.error(`Matrix failed; workspace and logs retained: ${root}`)

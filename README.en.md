@@ -44,10 +44,10 @@ Installation from [npm](https://www.npmjs.com/package/dsh-coreutils-bash) is rec
 dsh plugin add dsh-coreutils-bash
 ```
 
-Without a version, this installs npm's `latest` release. Once 2.5.0 is published, pin it with:
+Without a version, this installs npm's `latest` release. Once 2.6.0 is published, pin it with (this repository migration does not publish to npm automatically):
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.5.0
+dsh plugin add dsh-coreutils-bash@2.6.0
 ```
 
 Supported install specs:
@@ -55,7 +55,7 @@ Supported install specs:
 | Form | Example |
 | --- | --- |
 | npm (recommended, latest) | `dsh-coreutils-bash` |
-| npm (pinned version) | `dsh-coreutils-bash@2.5.0` |
+| npm (pinned version) | `dsh-coreutils-bash@2.6.0` |
 | Local directory (absolute path) | `D:\github\dsh-coreutils-bash` |
 | GitHub repository | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -210,19 +210,21 @@ Additional things to keep in mind:
 
 ## Compatibility
 
-Version 2.5.0 supports DSH `0.3.0-rc.1`, `rc.2`, `rc.3`, `rc.4`, and `rc.5`. `engines.dsh` and all five DSH peers use an **OR allowlist of those exact versions**, rejecting `rc.6`, `rc.5.1`, and the `0.3.0` stable release; this is not a `^0.3.0-rc.1` caret range that admits unaudited later versions. Development dependencies and the lockfile stay pinned to rc.5. Cordis / Schemastery peers widen to `~4.2.0` / `~3.20.0` to cover the older patch versions in rc.1/rc.2 and newer ones in rc.3–rc.5, without crossing minor versions.
+Version 2.6.0 declares range compatibility with DSH **0.4.x**: `engines.dsh` and all five DSH peers use **`^0.4.0-alpha.1`**, not an exact host pin. This accepts `0.4.0` prereleases from alpha.1, stable `0.4.0`, and subsequent stable `0.4.x` patches, excluding `0.3.x` and `0.5.x`. Default SemVer prerelease rules do not admit prereleases at other patch numbers, such as `0.4.1-alpha.1`. **Only `0.4.0-alpha.1` has actually been runtime-tested; a range is not a testing guarantee for future releases.** Development dependencies and the lockfile remain pinned to this tested baseline. Cordis / Schemastery peers remain `~4.2.2-alpha.3` / `~3.20.2-alpha.3`.
 
 Evidence and limits:
 
-- The four overridden official preset patches and root patch are byte-identical in rc.1–rc.5. Shell rows and all non-shell settings passed comparison against each npm release. `chat` is not overridden and follows the current host.
-- Adjacent releases of 30 execution-chain packages were audited. The execution seams in `SandboxBashExecutor` / `LocalBashExecutor` and PTY factory interface in `BashTerminalBackend` did not change. Execution-logic changes in Bash rc.3→rc.4 and PowerShell rc.4→rc.5 allow old logs to omit `description`, without changing required model parameters. CUA and Chat migration guides do not affect this bundle's overridden surfaces.
-- Each of rc.1–rc.5 ran executor/terminal mock tests with 42 isolated, same-version DSH dependencies: 27/27 per release (135/135 total). rc.1/rc.2 also tested Cordis 4.2.0 and Schemastery 3.20.0.
-- rc.5 additionally passed local real Bash/Coreutils and PowerShell smoke tests and 59 native file-result protocol tests. The mock matrix creates no live PTY and is not a Windows ACL sandbox end-to-end test; **it does not establish live PTY/ACL validation on all five hosts**.
+- The patch mirrors the four official `@deepseek-ai/dsh-web-app@0.4.0-alpha.1` presets, replacing only shell rows. Pinned digests and official fixtures protect every non-shell setting against accidentally losing new tools or instructions through a full configuration override. `chat` is not overridden.
+- It retains the new `progress-updates` in standard/ptc/cordis, removes old `delegation` / `workflowEngine` isolation and `workflow-ptc` / `tool-workflow`, and places subagent tools at the preset top level as upstream now does. Minimal's non-shell settings are unchanged.
+- The executor continues delegating sandbox and lifecycle handling to official `SandboxBashExecutor`; the terminal uses official `BashTerminalBackend`'s PTY factory. Mock tests cover environment injection, fail-closed behavior, cancellation, background work, and terminal startup seams.
+- `npm run test:matrix` installs isolated, same-version `0.4.0-alpha.1` dependencies. Separate scripts exercise actual local Bash/Coreutils, PowerShell, and native file-result protocols. Mock tests create no live PTY and are not Windows ACL sandbox end-to-end acceptance; protocol tests do not establish GUI or profile-installation verification.
+- Installation no longer refuses a host just because it advances within the range. Since the patch replaces complete official preset configurations, changed interfaces or non-shell settings may still require migration. Run structural and execution-chain checks after upgrades. The checker is a development diagnostic, not an automatically executed installation gate.
 
-- DSH `0.3.0-rc.1`–`0.3.0-rc.5`: use 2.5.0; rc.1/rc.2 users needing the older release can pin `dsh-coreutils-bash@2.3.1`.
+- DSH in the `^0.4.0-alpha.1` range: use this repository's 2.6.0, or that npm version after publication.
+- DSH `0.3.0-rc.1`–`0.3.0-rc.5`: pin `dsh-coreutils-bash@2.5.0`; the new full preset overrides in 2.6.0 are not intended for older hosts.
 - Still on DSH `0.2.3-alpha.3`: pin `dsh-coreutils-bash@2.1.0`.
 
-To upgrade DSH or audit a new host, fetch it with `npm pack @deepseek-ai/dsh-web-app@<target-version>`, extract it, and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. With `--upstream`, the script reads that package's manifest version; if `--version` is also passed, the two must match. Without `--upstream`, it checks the pinned rc.5 baseline. Only audited `0.3.0-rc.1`–`0.3.0-rc.5` versions are accepted. Unknown versions such as `rc.6` or `0.3.0` are explicitly rejected: audit the shell overrides and execution chain and update the baseline first. The check validates all four upstream shell-row contracts, then compares every non-shell setting, including order and Loader expressions.
+To audit a new host, fetch it with `npm pack @deepseek-ai/dsh-web-app@<target-version>`, extract it, and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. The manifest version is detected; an explicit `--version` must match it. In-range releases pass when their actual structure matches the baseline, without an exact allowlist; shell-contract or non-shell drift still fails. Without `--upstream`, only the pinned `0.4.0-alpha.1` baseline is checked: `--version` cannot relabel that fixture as a future release. Structural checks do not validate execution interfaces; also review upgrade guides and run execution-chain tests.
 
 ## Development
 
@@ -233,7 +235,7 @@ npm ci
 npm test
 npm run test:runtime
 npm run test:pwsh
-npm run test:matrix   # optional: install isolated rc.1–rc.5 dependencies online and test executor/terminal seams
+npm run test:matrix   # optional: install isolated 0.4.0-alpha.1 dependencies online and test executor/terminal seams
 npm run test:native   # optional: verify the installed DSH's native file-result protocol
 ```
 
@@ -241,11 +243,11 @@ npm run test:native   # optional: verify the installed DSH's native file-result 
 
 - `scripts/test-unit.mjs` — unit checks for `PATH` casing and environment rewriting (overriding caller markers without mutating the input object), GNU find shim content validation/isolated cache/refresh/staging cleanup, renamed PATH directories and `coreutils.exe` distribution-marker discovery, quoted and relative configuration normalization, fail-closed handling of invalid paths and providers, and terminal default arguments.
 - `scripts/test-executor.mjs` — simulated-host tests for full-access/restricted argv and policy, rejection of direct-argv bypass, fail-closed behavior, runner-failure precedence, cancellation, background read/kill, and the persistent terminal startup path (no live PTY is created). It also covers `program` reporting the configured bash, runtime-cache revalidation after a required utility is removed or configuration changes, defaults for partial raw terminal configuration, and terminal enum, `backendType`, and read-bound validation.
-- `scripts/parse-patch.mjs` — checks shell rows and all four presets' non-shell settings against pinned rc.5 digests, or a direct `--upstream` package comparison after validating upstream shell contracts. `--version` specifies the expected version; with `--upstream` it must match the manifest, otherwise the manifest is auto-detected. Only audited `0.3.0-rc.1`–`0.3.0-rc.5` are accepted.
-- `scripts/test-patch.mjs` — tests the checker with embedded official rc.5 fixtures (byte-identical in rc.1–rc.5) and mutated copies: acceptance of all five releases and rejection of unknown versions, missing/replaced shell rows, weakened isolation, wrong persistent-backend pairing, version mismatches, and invalid arguments; run by `npm test`.
-- `scripts/test-compatibility.mjs` — verifies engines/DSH peers' exact five-version allowlist, rejection of unaudited versions, and Cordis/Schemastery patch ranges; run by `npm test`.
-- `scripts/test-matrix.mjs` — (`npm run test:matrix`) installs isolated dependencies for all five releases online, checks that DSH versions are not mixed, then runs executor/terminal mock tests per release; it does not modify workspace dependencies or create a live PTY.
-- File-tool checks additionally reject changed native switches, replaced/duplicated/removed official file tools, and upstream drift; the complete non-shell baseline remains unchanged. `npm run test:native` uses `DSH_NODE_EXECUTABLE` to load official modules from `DSH_INSTALL_DIR` and verifies preset registrations, display metadata, and replay protocols. It is not a UI screenshot or an installed-plugin acceptance test. A missing DSH environment or a version mismatch fails explicitly rather than silently skipping.
+- `scripts/parse-patch.mjs` — checks shell rows and complete non-shell settings against the pinned baseline or an in-range `--upstream` package; rejects out-of-range versions and structural drift.
+- `scripts/test-patch.mjs` — tests matching in-range structures, out-of-range rejection, drift, isolation, backend pairing, and invalid arguments. Relabelled fixture manifests test range handling, not actual future releases.
+- `scripts/test-compatibility.mjs` — verifies the 0.4 engine/peer ranges, prerelease rules, exclusion of 0.3/0.5, and framework ranges; run by `npm test`.
+- `scripts/test-matrix.mjs` — (`npm run test:matrix`) installs isolated dependencies for the audited host, checks that DSH versions are not mixed, then runs executor/terminal mock tests; it does not modify workspace dependencies or create a live PTY.
+- File-tool checks reject changed switches, replaced/duplicated/removed official tools, and upstream drift. `npm run test:native` verifies file-result protocols using the current DSH's official modules, still pinned to the tested `0.4.0-alpha.1` baseline. It is not an installation gate, UI screenshot, or installed-plugin acceptance test. A new host needs a protocol audit and updated test baseline; version mismatches fail explicitly.
 - `scripts/test-resolve.mjs` — (`npm run test:runtime`) resolves the local runtime and really executes Bash/Coreutils, GNU find, and the WSL guard; it also uses `cygpath -w` to confirm that `command -v ls` really lands in the resolved Coreutils directory.
 - `scripts/test-pwsh.mjs` — (`npm run test:pwsh`) native PowerShell smoke test; skipped when no usable `pwsh.exe` exists.
 - `scripts/probe.mjs` — probes Bash, Coreutils, GNU find, and other commands inside the resolved runtime environment and prints JSON; supports `DSH_BASH_PATH` and `DSH_COREUTILS_BIN`.
