@@ -1,15 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as promptModule from '../prompt.js'
 import { apply, Config, inject, name } from '../prompt.js'
+
+// Mirrors cordis-plugin-loader's `Loader.unwrapExports()`, which picks `default` first.
+function unwrapExports(exports) {
+  if (exports === null || exports === undefined) return exports
+  exports = exports.default ?? exports
+  if (!exports.__esModule) return exports
+  return exports.default ?? exports
+}
 
 function harness({ shell, terminals } = {}) {
   const sections = []
+  const disposers = []
   const ctx = {
     get: (key) => (key === 'shell' ? shell : key === 'terminals' ? terminals : undefined),
     systemPrompt: {
       section(definition) {
         sections.push(definition)
-        return () => {}
+        const dispose = () => {}
+        disposers.push(dispose)
+        return dispose
       },
       getSectionOrder(orderName) {
         assert.equal(orderName, 'TOOL_BASH')
@@ -17,7 +29,7 @@ function harness({ shell, terminals } = {}) {
       },
     },
   }
-  return { ctx, sections }
+  return { ctx, sections, disposers }
 }
 
 function coreutilsShell({ program = { dialect: 'bash', executable: 'C:\\tools\\bash.exe' } } = {}) {
@@ -37,6 +49,15 @@ function terminalsWith(types) {
 test('declares the plugin name and the systemPrompt injection', () => {
   assert.equal(name, 'coreutils-bash-guidance')
   assert.deepEqual(inject, ['systemPrompt'])
+})
+
+test('keeps the plugin shape the Loader sees after unwrapping exports', () => {
+  assert.equal('default' in promptModule, false, 'a default export hides inject and Config from the Loader')
+  const plugin = unwrapExports(promptModule)
+  assert.equal(typeof plugin.apply, 'function')
+  assert.equal(plugin.name, 'coreutils-bash-guidance')
+  assert.deepEqual(plugin.inject, ['systemPrompt'])
+  assert.equal(plugin.Config, Config)
 })
 
 test('registers one section directly after the bash tool guidance', () => {
@@ -117,6 +138,15 @@ test('registers nothing when no capability is declared', () => {
   const { ctx, sections } = harness({ shell: coreutilsShell() })
   apply(ctx, { oneShot: false, persistent: false })
   assert.equal(sections.length, 0)
+})
+
+test('returns the section disposer so Cordis owns the registration', () => {
+  const { ctx, disposers } = harness({ shell: coreutilsShell() })
+  const dispose = apply(ctx, {})
+  assert.equal(dispose, disposers[0])
+
+  const silent = harness({ shell: coreutilsShell() })
+  assert.equal(apply(silent.ctx, { oneShot: false, persistent: false }), undefined)
 })
 
 test('config defaults describe the one-shot capability', () => {

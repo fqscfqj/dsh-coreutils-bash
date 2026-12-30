@@ -64,7 +64,8 @@ export function apply(ctx, config = {}) {
         : ''
   const text = settings.text ?? fallback
   if (text.trim().length === 0) return
-  ctx.systemPrompt.section({
+  // Return the disposer so Cordis collects the registration as this fiber's effect.
+  return ctx.systemPrompt.section({
     name: 'coreutils-bash:availability',
     order: settings.order ?? ctx.systemPrompt.getSectionOrder('TOOL_BASH') + 1,
     interpolate: false,
@@ -79,4 +80,7 @@ export function apply(ctx, config = {}) {
   })
 }
 
-export default apply
+// The Loader resolves a plugin through `unwrapExports()`, which prefers `exports.default ?? exports`.
+// A default export here would hand Cordis the bare `apply` function and silently drop `name`,
+// `inject` and `Config`, so `ctx.systemPrompt` would throw "cannot get property ... without inject".
+// Keep this module to named exports only, exactly like the official `dsh-persona` prompt plugin.

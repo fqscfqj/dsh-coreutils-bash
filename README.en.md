@@ -44,10 +44,10 @@ Installation from [npm](https://www.npmjs.com/package/dsh-coreutils-bash) is rec
 dsh plugin add dsh-coreutils-bash
 ```
 
-Without a version, this installs npm's `latest` release. Once 2.7.0 is published, pin it with (this repository migration does not publish to npm automatically):
+Without a version, this installs npm's `latest` release. Once 2.7.1 is published, pin it with (this repository migration does not publish to npm automatically):
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.7.0
+dsh plugin add dsh-coreutils-bash@2.7.1
 ```
 
 Supported install specs:
@@ -55,7 +55,7 @@ Supported install specs:
 | Form | Example |
 | --- | --- |
 | npm (recommended, latest) | `dsh-coreutils-bash` |
-| npm (pinned version) | `dsh-coreutils-bash@2.7.0` |
+| npm (pinned version) | `dsh-coreutils-bash@2.7.1` |
 | Local directory (absolute path) | `D:\github\dsh-coreutils-bash` |
 | GitHub repository | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -219,7 +219,7 @@ When this bundle is enabled, each preset mounts `dsh-coreutils-bash/prompt` (the
 
 ## Compatibility
 
-Version 2.7.0 declares range compatibility with the DSH **0.4.1 series**: `engines.dsh` and all six DSH peers (now including `@deepseek-ai/dsh-system-prompt`) use **`^0.4.1-alpha.1`**, with Cordis / Schemastery peers at `~4.3.1-alpha.1` / `~3.21.1-alpha.1`. This accepts prereleases from `0.4.1-alpha.1`, stable `0.4.1`, and later `0.4.x` patches, excluding `0.4.0`, `0.3.x` and `0.5.x`. **The runtime-tested baseline is `0.4.1-alpha.1` (the installed desktop build); a range is not a testing guarantee for future releases.** Development dependencies and the lockfile pin that baseline; local `node_modules` only moves to 0.4.1 after `npm install`.
+Version 2.7.1 declares range compatibility with the DSH **0.4.1 series**: `engines.dsh` and all six DSH peers (now including `@deepseek-ai/dsh-system-prompt`) use **`^0.4.1-alpha.1`**, with Cordis / Schemastery peers at `~4.3.1-alpha.1` / `~3.21.1-alpha.1`. This accepts prereleases from `0.4.1-alpha.1`, stable `0.4.1`, and later `0.4.x` patches, excluding `0.4.0`, `0.3.x` and `0.5.x`. **The runtime-tested baseline is `0.4.1-alpha.1` (the installed desktop build); a range is not a testing guarantee for future releases.** Development dependencies and the lockfile pin that baseline; local `node_modules` only moves to 0.4.1 after `npm install`. 2.7.1 fixes the default export in `prompt.js`: the Loader's `unwrapExports()` prefers `default`, and a bare function drops `inject`/`Config`, which made new sessions fail with `cannot get property "systemPrompt" without inject`; the module now uses named exports only.
 
 Evidence and limits:
 
@@ -229,8 +229,8 @@ Evidence and limits:
 - `npm run test:matrix` installs isolated, same-version `0.4.1-alpha.1` dependencies. Separate scripts exercise actual local Bash/Coreutils, PowerShell, and native file-result protocols. Mock tests create no live PTY and are not Windows ACL sandbox end-to-end acceptance; protocol tests do not establish GUI or profile-installation verification.
 - Installation no longer refuses a host just because it advances within the range. Since the patch replaces complete official preset configurations, changed interfaces or non-shell settings may still require migration. Run structural and execution-chain checks after upgrades. The checker is a development diagnostic, not an automatically executed installation gate.
 
-- DSH in the `^0.4.1-alpha.1` range (including `0.4.1-alpha.1`): use this repository's 2.7.0, or that npm version after publication.
-- DSH `0.4.0-alpha.1`–`0.4.0`: stay on `dsh-coreutils-bash@2.6.0`; the 2.7.0 preset patch is written for the 0.4.1 layout and is not intended for 0.4.0 hosts.
+- DSH in the `^0.4.1-alpha.1` range (including `0.4.1-alpha.1`): use this repository's 2.7.1, or that npm version after publication.
+- DSH `0.4.0-alpha.1`–`0.4.0`: stay on `dsh-coreutils-bash@2.6.0`; the 2.7.1 preset patch is written for the 0.4.1 layout and is not intended for 0.4.0 hosts.
 - DSH `0.3.0-rc.1`–`0.3.0-rc.5`: pin `dsh-coreutils-bash@2.5.0`.
 - Still on DSH `0.2.3-alpha.3`: pin `dsh-coreutils-bash@2.1.0`.
 

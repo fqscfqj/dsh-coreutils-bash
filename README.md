@@ -44,10 +44,10 @@ Microsoft Coreutils 提供的是 `ls`、`cat`、`grep`、`find` 等原生 Window
 dsh plugin add dsh-coreutils-bash
 ```
 
-不指定版本时安装 npm 的 `latest` 版本；2.7.0 发布后，需要固定该版本时使用（本次仓库适配不自动发布 npm）：
+不指定版本时安装 npm 的 `latest` 版本；2.7.1 发布后，需要固定该版本时使用（本次仓库适配不自动发布 npm）：
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.7.0
+dsh plugin add dsh-coreutils-bash@2.7.1
 ```
 
 支持的安装 spec：
@@ -55,7 +55,7 @@ dsh plugin add dsh-coreutils-bash@2.7.0
 | 形式 | 示例 |
 | --- | --- |
 | npm（推荐，latest） | `dsh-coreutils-bash` |
-| npm（固定版本） | `dsh-coreutils-bash@2.7.0` |
+| npm（固定版本） | `dsh-coreutils-bash@2.7.1` |
 | 本地目录（绝对路径） | `D:\github\dsh-coreutils-bash` |
 | GitHub 仓库 | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -219,7 +219,7 @@ Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft C
 
 ## 兼容性
 
-2.7.0 按范围兼容 DSH **0.4.1 系列**：`engines.dsh` 与六个 DSH peer 均为 **`^0.4.1-alpha.1`**（新增 `@deepseek-ai/dsh-system-prompt`），Cordis / Schemastery peer 为 `~4.3.1-alpha.1` / `~3.21.1-alpha.1`。该范围接受 `0.4.1-alpha.1` 起的预发布版、`0.4.1` 正式版与后续 `0.4.x` 补丁版，不接受 `0.4.0`、`0.3.x` 或 `0.5.x`。**实测基线是 `0.4.1-alpha.1`（当前桌面安装版本），范围兼容不是对未来版本的测试保证。**开发依赖与锁文件固定这一基线，本地 `node_modules` 需 `npm install` 后才会刷新到 0.4.1。
+2.7.1 按范围兼容 DSH **0.4.1 系列**：`engines.dsh` 与六个 DSH peer 均为 **`^0.4.1-alpha.1`**（新增 `@deepseek-ai/dsh-system-prompt`），Cordis / Schemastery peer 为 `~4.3.1-alpha.1` / `~3.21.1-alpha.1`。该范围接受 `0.4.1-alpha.1` 起的预发布版、`0.4.1` 正式版与后续 `0.4.x` 补丁版，不接受 `0.4.0`、`0.3.x` 或 `0.5.x`。**实测基线是 `0.4.1-alpha.1`（当前桌面安装版本），范围兼容不是对未来版本的测试保证。**开发依赖与锁文件固定这一基线，本地 `node_modules` 需 `npm install` 后才会刷新到 0.4.1。 2.7.1 修复了 `prompt.js` 的默认导出：Loader 的 `unwrapExports()` 优先取 `default`，裸函数会丢掉 `inject`/`Config`，导致新建会话时报 `cannot get property "systemPrompt" without inject`；该模块现在只用具名导出。
 
 适配依据与边界：
 
@@ -229,8 +229,8 @@ Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft C
 - `npm run test:matrix` 针对 `0.4.1-alpha.1` 安装独立同版依赖；本机真实 Bash/Coreutils、PowerShell 与原生文件结果协议另有自检脚本。模拟测试不创建真实 PTY，也不是 Windows ACL 沙箱端到端验收；不把原生结果协议测试当作 GUI 或 profile 安装验证。
 - 安装时不会仅因宿主升级到范围内的版本而拒绝加载。组合补丁仍整份覆写官方预设，因此新宿主若改变接口或非 Shell 配置，需要同步迁移；建议升级后运行结构检查与执行链测试。检查器是开发诊断，不是安装时自动执行的兼容门禁。
 
-- DSH `^0.4.1-alpha.1` 范围（含 `0.4.1-alpha.1`）：使用本仓库 2.7.0（或该版本发布后的 npm 包）。
-- DSH `0.4.0-alpha.1`–`0.4.0`：继续使用 `dsh-coreutils-bash@2.6.0`；2.7.0 的预设补丁按 0.4.1 布局编写，不用于 0.4.0 宿主。
+- DSH `^0.4.1-alpha.1` 范围（含 `0.4.1-alpha.1`）：使用本仓库 2.7.1（或该版本发布后的 npm 包）。
+- DSH `0.4.0-alpha.1`–`0.4.0`：继续使用 `dsh-coreutils-bash@2.6.0`；2.7.1 的预设补丁按 0.4.1 布局编写，不用于 0.4.0 宿主。
 - DSH `0.3.0-rc.1`–`0.3.0-rc.5`：固定安装 `dsh-coreutils-bash@2.5.0`。
 - 仍在使用 DSH `0.2.3-alpha.3`：固定安装 `dsh-coreutils-bash@2.1.0`。
 
