@@ -44,10 +44,10 @@ Microsoft Coreutils 提供的是 `ls`、`cat`、`grep`、`find` 等原生 Window
 dsh plugin add dsh-coreutils-bash
 ```
 
-不指定版本时安装 npm 的 `latest` 版本；2.6.0 发布后，需要固定该版本时使用（本次仓库适配不自动发布 npm）：
+不指定版本时安装 npm 的 `latest` 版本；2.7.0 发布后，需要固定该版本时使用（本次仓库适配不自动发布 npm）：
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.6.0
+dsh plugin add dsh-coreutils-bash@2.7.0
 ```
 
 支持的安装 spec：
@@ -55,7 +55,7 @@ dsh plugin add dsh-coreutils-bash@2.6.0
 | 形式 | 示例 |
 | --- | --- |
 | npm（推荐，latest） | `dsh-coreutils-bash` |
-| npm（固定版本） | `dsh-coreutils-bash@2.6.0` |
+| npm（固定版本） | `dsh-coreutils-bash@2.7.0` |
 | 本地目录（绝对路径） | `D:\github\dsh-coreutils-bash` |
 | GitHub 仓库 | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -208,23 +208,33 @@ Bash 命令使用 Bash 语法以及 Git Bash/MSYS2 的路径约定。Microsoft C
 - 相对路径的输出前缀不要写死：同一台机器实测 GNU find（经 shim）的 `find . -name '*.txt'` 输出 `./sub/target.txt`，而 Coreutils 的 `find .` 与 `grep -r x .` 输出 `.\sub\target.txt`、`.\sub\other.log:x`。前缀会随工具、版本与传入路径而变化，脚本应显式规范化路径分隔符，而不是按固定的 `./` 或 `.\` 前缀做字面匹配。
 - 通过 `PATH` 发现的 bash 候选要求带 POSIX 仿真标记（`msys-2.0.dll`/`cygwin1.dll`，位于候选同目录或其上一级的 `usr\bin`），因此 WSL 启动器 `C:\Windows\System32\bash.exe` 会在 PATH 发现阶段被跳过；显式 `bashPath` 与内置的标准安装位置候选不做这项标记过滤。解析失败且有被跳过候选时，诊断信息会单独列出它们。
 
+## 系统提示中的 Bash 能力声明
+
+启用本插件后，预设会在 `bash` 工具旁挂载 `dsh-coreutils-bash/prompt`（补丁里的 `coreutils-bash-guidance` 行）。它用 `ctx.systemPrompt.section()` 注册一段系统提示（名称 `coreutils-bash:availability`，位置紧跟官方 `TOOL_BASH` 段），直接告诉模型：本机挂载了原生 Coreutils Bash 执行器、`bash` 工具可用、它不是 WSL 也不是转译层，以及何时用 `bash`、何时仍用 `pwsh`。因此不再需要靠 `AGENTS.md` 提示“可以调用 bash”。
+
+- 声明是自校验的：只有本作用域内确实挂载了本插件的执行器（带 `runtime()` 接缝）且运行时能解析出 Bash 与完整 Coreutils 目录时才输出；解析失败、挂载的是官方 `bash-local`、或预设根本没有声明该能力时，该段输出为空并撤回，不会谎报。
+- `standard` / `ptc` 声明一次性 `bash` 工具；`minimal` 只声明持久 Bash 终端后端（`terminals.listBackends()` 中存在 `coreutils-bash`）。
+- 可用配置覆盖：`text`（自定义文案）、`order`（自定义位置）、`oneShot` / `persistent`（声明哪些能力）、`backendType`。
+- 插件被禁用或卸载时，该段会按 `retirement` 文案撤回。
+
 ## 兼容性
 
-2.6.0 按范围兼容 DSH **0.4.x**：`engines.dsh` 和五个 DSH peer 均为 **`^0.4.0-alpha.1`**，不再精确锁定宿主。该范围接受 `0.4.0-alpha.1` 起的 `0.4.0` 预发布版本、`0.4.0` 正式版及后续 `0.4.x` 正式补丁版，不接受 `0.3.x` 或 `0.5.x`。遵循 SemVer 默认预发布规则，`0.4.1-alpha.1` 等其他补丁号的预发布版不自动放行。**实际运行验证仍只有 `0.4.0-alpha.1`，范围兼容不是对未来版本的测试保证。**开发依赖与锁文件继续固定这一实测基线；Cordis / Schemastery peer 分别为 `~4.2.2-alpha.3` / `~3.20.2-alpha.3`。
+2.7.0 按范围兼容 DSH **0.4.1 系列**：`engines.dsh` 与六个 DSH peer 均为 **`^0.4.1-alpha.1`**（新增 `@deepseek-ai/dsh-system-prompt`），Cordis / Schemastery peer 为 `~4.3.1-alpha.1` / `~3.21.1-alpha.1`。该范围接受 `0.4.1-alpha.1` 起的预发布版、`0.4.1` 正式版与后续 `0.4.x` 补丁版，不接受 `0.4.0`、`0.3.x` 或 `0.5.x`。**实测基线是 `0.4.1-alpha.1`（当前桌面安装版本），范围兼容不是对未来版本的测试保证。**开发依赖与锁文件固定这一基线，本地 `node_modules` 需 `npm install` 后才会刷新到 0.4.1。
 
 适配依据与边界：
 
-- 组合补丁以官方 `@deepseek-ai/dsh-web-app@0.4.0-alpha.1` 的四个预设为基线，仅替换 Shell 行；所有非 Shell 配置由固定摘要与官方夹具校验，避免整份覆写导致新版工具或指令丢失。`chat` 不被覆写。
-- 同步 standard/ptc/cordis 新增的 `progress-updates`；删除旧 `delegation` / `workflowEngine` 隔离和 `workflow-ptc`、`tool-workflow`，按新版官方布局将 subagent 工具挂到预设顶层。minimal 的非 Shell 配置不变。
+- 组合补丁以官方 `@deepseek-ai/dsh-web-app@0.4.1-alpha.1` 的三个预设（standard / ptc / minimal）为基线，仅替换 Shell 行；所有非 Shell 配置由固定摘要与官方夹具校验，避免整份覆写导致新版工具或指令丢失。`chat` 不被覆写；0.4.1 已移除内置 `cordis` 预设，本插件对 `preset-cordis` 的覆盖行随之删除（Loader 会警告并跳过对已移除行的覆盖）。
+- 按 0.4.1 官方布局同步：`ptc` 是默认智能体模式（order 1），`standard` 是传统模式（order 3、`availability: legacy`），`minimal` 为 `availability: hidden`；两个智能体预设都补上显式 `tool-cua` 行（standard 用 `exposedTool: cua_run_code`，ptc 用 `cua`），`ptc` 保留 `tool-registry-ptc`、`tool-cordis` 与按条件启用的 `tool-plugin-market`。
 - 执行器继续委托官方 `SandboxBashExecutor` 的沙箱与生命周期，终端继续使用官方 `BashTerminalBackend` 的 PTY factory；模拟测试覆盖环境注入、失败关闭、取消、后台和终端启动接缝。
-- `npm run test:matrix` 针对 `0.4.0-alpha.1` 安装独立同版依赖；本机真实 Bash/Coreutils、PowerShell 与原生文件结果协议另有自检脚本。模拟测试不创建真实 PTY，也不是 Windows ACL 沙箱端到端验收；不把原生结果协议测试当作 GUI 或 profile 安装验证。
+- `npm run test:matrix` 针对 `0.4.1-alpha.1` 安装独立同版依赖；本机真实 Bash/Coreutils、PowerShell 与原生文件结果协议另有自检脚本。模拟测试不创建真实 PTY，也不是 Windows ACL 沙箱端到端验收；不把原生结果协议测试当作 GUI 或 profile 安装验证。
 - 安装时不会仅因宿主升级到范围内的版本而拒绝加载。组合补丁仍整份覆写官方预设，因此新宿主若改变接口或非 Shell 配置，需要同步迁移；建议升级后运行结构检查与执行链测试。检查器是开发诊断，不是安装时自动执行的兼容门禁。
 
-- DSH `^0.4.0-alpha.1` 范围：使用本仓库 2.6.0（或该版本发布后的 npm 包）。
-- DSH `0.3.0-rc.1`–`0.3.0-rc.5`：固定安装 `dsh-coreutils-bash@2.5.0`；2.6.0 的新版整份预设补丁不用于旧宿主。
+- DSH `^0.4.1-alpha.1` 范围（含 `0.4.1-alpha.1`）：使用本仓库 2.7.0（或该版本发布后的 npm 包）。
+- DSH `0.4.0-alpha.1`–`0.4.0`：继续使用 `dsh-coreutils-bash@2.6.0`；2.7.0 的预设补丁按 0.4.1 布局编写，不用于 0.4.0 宿主。
+- DSH `0.3.0-rc.1`–`0.3.0-rc.5`：固定安装 `dsh-coreutils-bash@2.5.0`。
 - 仍在使用 DSH `0.2.3-alpha.3`：固定安装 `dsh-coreutils-bash@2.1.0`。
 
-升级 DSH 或核对新宿主时，可用 `npm pack @deepseek-ai/dsh-web-app@<目标版本>` 获取宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。带 `--upstream` 时默认读取包 manifest 的版本；若同时给出 `--version`，两者必须一致。范围内的新版本只要实际结构与基线一致即可通过，不需要加入精确白名单；Shell 契约或非 Shell 配置漂移仍会失败。无 `--upstream` 时只检查固定 `0.4.0-alpha.1` 基线，不能仅用 `--version` 把旧夹具标成未来版本。结构检查不验证执行接口，仍需检查升级指南并运行执行链测试。
+升级 DSH 或核对新宿主时，可用 `npm pack @deepseek-ai/dsh-web-app@<目标版本>` 获取宿主包并解压，再运行 `node scripts/parse-patch.mjs --upstream <解压后的package目录>`。带 `--upstream` 时默认读取包 manifest 的版本；若同时给出 `--version`，两者必须一致。范围内的新版本只要实际结构与基线一致即可通过，不需要加入精确白名单；Shell 契约或非 Shell 配置漂移仍会失败。无 `--upstream` 时只检查固定 `0.4.1-alpha.1` 基线，不能仅用 `--version` 把旧夹具标成未来版本。结构检查不验证执行接口，仍需检查升级指南并运行执行链测试。
 
 ## 开发
 
@@ -235,23 +245,23 @@ npm ci
 npm test
 npm run test:runtime
 npm run test:pwsh
-npm run test:matrix   # 可选：联网安装 0.4.0-alpha.1 独立依赖并验证执行器/终端接缝
+npm run test:matrix   # 可选：联网安装 0.4.1-alpha.1 独立依赖并验证执行器/终端接缝
 npm run test:native   # 可选：在当前 DSH 环境中验证安装版本的原生文件结果协议
 ```
 
-`npm test` 运行 `scripts/test-unit.mjs`、`scripts/test-executor.mjs`、`scripts/test-patch.mjs`、`scripts/test-compatibility.mjs` 与 `scripts/parse-patch.mjs`：检查预设结构，通过模拟的宿主进程验证 argv、环境、沙箱拒绝、取消、后台和持久终端启动，并验证有限版本范围及内嵌的官方预设夹具。`npm run test:runtime` 与 `npm run test:pwsh` 分别运行本机的 Bash/Coreutils 和 PowerShell；它们不是操作系统沙箱的端到端测试，且 `test:pwsh` 在找不到 `pwsh.exe` 时会跳过（退出码 0）。
+`npm test` 运行 `scripts/test-unit.mjs`、`scripts/test-executor.mjs`、`scripts/test-prompt.mjs`、`scripts/test-patch.mjs`、`scripts/test-compatibility.mjs` 与 `scripts/parse-patch.mjs`：检查预设结构，通过模拟的宿主进程验证 argv、环境、沙箱拒绝、取消、后台和持久终端启动，并验证有限版本范围及内嵌的官方预设夹具。`npm run test:runtime` 与 `npm run test:pwsh` 分别运行本机的 Bash/Coreutils 和 PowerShell；它们不是操作系统沙箱的端到端测试，且 `test:pwsh` 在找不到 `pwsh.exe` 时会跳过（退出码 0）。
 
 - `scripts/test-unit.mjs` — `PATH` 大小写与环境改写（覆盖调用方同名变量但不修改输入对象）、GNU find shim 的内容校验/隔离缓存/刷新/临时文件清理、重命名 PATH 目录与 `coreutils.exe` 发行标记发现、引号及相对配置规范化、无效路径与无效 provider 的失败关闭、终端默认参数等单元检查。
 - `scripts/test-executor.mjs` — 用模拟宿主验证全访问/受限模式的 argv 与策略、拒绝直接 argv 绕过、失败关闭、runner 失败优先、取消、后台读取/终止以及持久终端启动路径（不创建真实 PTY）；还覆盖 `program` 报告配置的 bash、运行时缓存在必需工具被移除或配置变化后重新校验、部分原始终端配置的默认值，以及终端枚举、`backendType` 与读取边界校验。
-- `scripts/parse-patch.mjs` — 校验 Shell 行及四个预设的完整非 Shell 配置，对照固定基线或范围内的 `--upstream` 官方包；拒绝范围外版本和结构漂移。
+- `scripts/parse-patch.mjs` — 校验 Shell 行及三个预设的完整非 Shell 配置，对照固定基线或范围内的 `--upstream` 官方包；拒绝范围外版本和结构漂移。
 - `scripts/test-patch.mjs` — 用官方基线夹具和临时变异副本测试范围内结构一致的接受、范围外拒绝、上游漂移、隔离、后端配对和非法参数；改写 manifest 版本的测试只验证范围处理，不代表已测试未来真实发行版。
-- `scripts/test-compatibility.mjs` — 验证 engines 与 DSH peers 的 0.4 范围、预发布规则、0.3/0.5 拒绝及框架范围；由 `npm test` 调用。
+- `scripts/test-compatibility.mjs` — 验证 engines 与 DSH peers 的 0.4.1 范围、预发布规则、0.3/0.5 拒绝及框架范围；由 `npm test` 调用。
 - `scripts/test-matrix.mjs` —（`npm run test:matrix`）联网安装当前已审计宿主的独立依赖，核实没有 DSH 混版，再运行执行器/终端模拟测试；不修改仓库依赖或创建真实 PTY。
-- 文件工具校验额外拒绝误改原生开关、替换/重复/移除官方文件工具及上游漂移。`npm run test:native` 通过当前 DSH 的官方模块验证原生文件结果协议；该测试仍锁定实测 `0.4.0-alpha.1`，不是安装门禁、界面截图或插件安装验收。新宿主需审计协议并更新测试基线，版本不匹配会明确失败。
+- 文件工具校验额外拒绝误改原生开关、替换/重复/移除官方文件工具及上游漂移。`npm run test:native` 通过当前 DSH 的官方模块验证原生文件结果协议；该测试仍锁定实测 `0.4.1-alpha.1`，不是安装门禁、界面截图或插件安装验收。新宿主需审计协议并更新测试基线，版本不匹配会明确失败。
 - `scripts/test-resolve.mjs` —（`npm run test:runtime`）解析本机运行时并真实执行 Bash/Coreutils、GNU find 与 WSL 守卫检查；还用 `cygpath -w` 核实 `command -v ls` 确实落在解析出的 Coreutils 目录。
 - `scripts/test-pwsh.mjs` —（`npm run test:pwsh`）原生 PowerShell 冒烟测试；找不到可用的 `pwsh.exe` 时跳过。
 - `scripts/probe.mjs` — 在解析出的运行时环境中探测 Bash、Coreutils、GNU find 等命令并输出 JSON；支持 `DSH_BASH_PATH`、`DSH_COREUTILS_BIN`。
-- `scripts/load-installed.mjs` — 从已安装 profile 解析并导入 `dsh-coreutils-bash/executor` 与 `dsh-coreutils-bash/terminal` 做导出冒烟检查；用法 `node scripts/load-installed.mjs <profile目录>`，或先设置 `DSH_PROFILE_DIR`。
+- `scripts/load-installed.mjs` — 从已安装 profile 解析并导入 `dsh-coreutils-bash/executor`、`dsh-coreutils-bash/terminal` 与 `dsh-coreutils-bash/prompt` 做导出冒烟检查；用法 `node scripts/load-installed.mjs <profile目录>`，或先设置 `DSH_PROFILE_DIR`。
 
 ## 开源协议
 

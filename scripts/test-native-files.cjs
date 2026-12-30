@@ -19,9 +19,9 @@ const os = require('node:os')
 const path = require('node:path')
 const { createRequire } = require('node:module')
 
-const EXPECTED_VERSION = '0.4.0-alpha.1'
-const PRESET_IDS = ['standard', 'ptc', 'minimal', 'cordis']
-const STANDARD_PRESET_IDS = ['standard', 'ptc', 'cordis']
+const EXPECTED_VERSION = '0.4.1-alpha.1'
+const PRESET_IDS = ['standard', 'ptc', 'minimal']
+const STANDARD_PRESET_IDS = ['standard', 'ptc']
 const REPO_ROOT = path.resolve(__dirname, '..')
 const PATCH_FILE = path.join(REPO_ROOT, 'cordis.patch.yml')
 const ASAR_PATH = /\.asar(?:[\\/]|$)/i
@@ -261,9 +261,9 @@ async function main() {
       }
     })
 
-    await test('patch: workspace cordis.patch.yml parses via yaml and lists the four preset rows', () => {
+    await test('patch: workspace cordis.patch.yml parses via yaml and lists the three preset rows', () => {
       assert.deepEqual(patchRows.map(row => row.id), [
-        'pwsh-sandbox', 'optional-persistent-terminals', 'preset-standard', 'preset-ptc', 'preset-minimal', 'preset-cordis',
+        'pwsh-sandbox', 'optional-persistent-terminals', 'preset-standard', 'preset-ptc', 'preset-minimal',
       ])
       for (const id of PRESET_IDS) {
         const row = patchRows.find(candidate => candidate.id === `preset-${id}`)
@@ -283,7 +283,7 @@ async function main() {
       assert.equal(plugins.some(row => row.name === '@deepseek-ai/dsh-tool-fs-search'), false)
     })
 
-    await test('patch: standard, ptc and cordis keep their real fs-search config and default tool-fs row', () => {
+    await test('patch: standard and ptc keep their real fs-search config and default tool-fs row', () => {
       for (const id of STANDARD_PRESET_IDS) {
         const plugins = presetPlugins.get(id)
         const fsRows = plugins.filter(row => row.name === '@deepseek-ai/dsh-tool-fs')

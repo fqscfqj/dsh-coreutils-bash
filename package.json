@@ -1,6 +1,6 @@
 {
   "name": "dsh-coreutils-bash",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": false,
   "description": "Native Bash execution on Windows backed by Microsoft Coreutils while retaining native PowerShell",
   "license": "MIT",
@@ -29,6 +29,7 @@
     ".": "./executor.js",
     "./executor": "./executor.js",
     "./terminal": "./terminal.js",
+    "./prompt": "./prompt.js",
     "./resolve": "./resolve.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -37,6 +38,7 @@
   "files": [
     "executor.js",
     "terminal.js",
+    "prompt.js",
     "resolve.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -48,24 +50,25 @@
     "scripts/test-native-files.cjs"
   ],
   "scripts": {
-    "test": "node --test scripts/test-unit.mjs scripts/test-executor.mjs scripts/test-patch.mjs scripts/test-compatibility.mjs && node scripts/parse-patch.mjs",
+    "test": "node --test scripts/test-unit.mjs scripts/test-executor.mjs scripts/test-prompt.mjs scripts/test-patch.mjs scripts/test-compatibility.mjs && node scripts/parse-patch.mjs",
     "test:runtime": "node scripts/test-resolve.mjs",
     "test:pwsh": "node scripts/test-pwsh.mjs",
     "test:matrix": "node scripts/test-matrix.mjs",
     "test:native": "node scripts/run-native-files.mjs"
   },
   "engines": {
-    "dsh": "^0.4.0-alpha.1",
+    "dsh": "^0.4.1-alpha.1",
     "node": ">=24.22.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.2-alpha.3",
-    "@deepseek-ai/dsh-bash-sandbox": "^0.4.0-alpha.1",
-    "@deepseek-ai/dsh-pwsh-sandbox": "^0.4.0-alpha.1",
-    "@deepseek-ai/dsh-terminal-bash": "^0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tool-pwsh": "^0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tool-pwsh-persistent": "^0.4.0-alpha.1",
-    "@deepseek-ai/schemastery": "~3.20.2-alpha.3"
+    "@deepseek-ai/cordis": "~4.3.1-alpha.1",
+    "@deepseek-ai/dsh-bash-sandbox": "^0.4.1-alpha.1",
+    "@deepseek-ai/dsh-pwsh-sandbox": "^0.4.1-alpha.1",
+    "@deepseek-ai/dsh-system-prompt": "^0.4.1-alpha.1",
+    "@deepseek-ai/dsh-terminal-bash": "^0.4.1-alpha.1",
+    "@deepseek-ai/dsh-tool-pwsh": "^0.4.1-alpha.1",
+    "@deepseek-ai/dsh-tool-pwsh-persistent": "^0.4.1-alpha.1",
+    "@deepseek-ai/schemastery": "~3.21.1-alpha.1"
   },
   "dsh": {
     "bundle": {
@@ -73,13 +76,14 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.3",
-    "@deepseek-ai/dsh-bash-sandbox": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-pwsh-sandbox": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-terminal-bash": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tool-pwsh": "0.4.0-alpha.1",
-    "@deepseek-ai/dsh-tool-pwsh-persistent": "0.4.0-alpha.1",
-    "@deepseek-ai/schemastery": "3.20.2-alpha.3",
+    "@deepseek-ai/cordis": "4.3.1-alpha.1",
+    "@deepseek-ai/dsh-bash-sandbox": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-pwsh-sandbox": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-system-prompt": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-terminal-bash": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-tool-pwsh": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-tool-pwsh-persistent": "0.4.1-alpha.1",
+    "@deepseek-ai/schemastery": "3.21.1-alpha.1",
     "semver": "^7.8.6",
     "yaml": "^2.8.1"
   }

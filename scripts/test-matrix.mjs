@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 // Only the audited release is simulated. Add a version here only after checking
 // its executor/terminal seams, peer manifests, and framework pins.
-const AUDITED = '0.4.0-alpha.1'
+const AUDITED = '0.4.1-alpha.1'
 const supported = [AUDITED]
 const args = process.argv.slice(2)
 if (args.length === 1 && args[0] === '--help') {
@@ -26,16 +26,16 @@ const root = realpathSync(mkdtempSync(join(tempParent, prefix)))
 
 function manifest() {
   const framework = {
-    '@deepseek-ai/cordis': '4.2.2-alpha.3',
-    '@deepseek-ai/schemastery': '3.20.2-alpha.3',
-    '@deepseek-ai/cosmokit': '1.10.2-alpha.3',
+    '@deepseek-ai/cordis': '4.3.1-alpha.1',
+    '@deepseek-ai/schemastery': '3.21.1-alpha.1',
+    '@deepseek-ai/cosmokit': '1.11.1-alpha.1',
     ...Object.fromEntries(['group', 'include', 'loader'].map((name) => [
-      `@deepseek-ai/cordis-plugin-${name}`, '1.2.2-alpha.3'
+      `@deepseek-ai/cordis-plugin-${name}`, '1.3.1-alpha.1'
     ]))
   }
   const packages = ['bash-sandbox', 'pwsh-sandbox', 'terminal-bash', 'tool-pwsh', 'tool-pwsh-persistent']
   return {
-    name: 'dsh-coreutils-matrix-0-4-0-alpha-1',
+    name: 'dsh-coreutils-matrix-0-4-1-alpha-1',
     version: '1.0.0',
     private: true,
     type: 'module',

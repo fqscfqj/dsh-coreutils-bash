@@ -44,10 +44,10 @@ Installation from [npm](https://www.npmjs.com/package/dsh-coreutils-bash) is rec
 dsh plugin add dsh-coreutils-bash
 ```
 
-Without a version, this installs npm's `latest` release. Once 2.6.0 is published, pin it with (this repository migration does not publish to npm automatically):
+Without a version, this installs npm's `latest` release. Once 2.7.0 is published, pin it with (this repository migration does not publish to npm automatically):
 
 ```bash
-dsh plugin add dsh-coreutils-bash@2.6.0
+dsh plugin add dsh-coreutils-bash@2.7.0
 ```
 
 Supported install specs:
@@ -55,7 +55,7 @@ Supported install specs:
 | Form | Example |
 | --- | --- |
 | npm (recommended, latest) | `dsh-coreutils-bash` |
-| npm (pinned version) | `dsh-coreutils-bash@2.6.0` |
+| npm (pinned version) | `dsh-coreutils-bash@2.7.0` |
 | Local directory (absolute path) | `D:\github\dsh-coreutils-bash` |
 | GitHub repository | `github:fqscfqj/dsh-coreutils-bash` |
 | Git URL | `git+https://github.com/fqscfqj/dsh-coreutils-bash.git` |
@@ -133,7 +133,7 @@ Validation rules: `rows`, `cols`, `scrollbackLines`, `scrollbackMaxBytes`, `maxR
 
 - `standard`, `ptc`, and `cordis` expose both one-shot `bash` and `pwsh`; each call starts a fresh process, so `cd`, variables, functions, and modules do not persist across calls.
 - `minimal` exposes persistent `bash` and `pwsh`: each agent gets its own long-lived shell per dialect, with commands executed serially. Bash `cd`, exported variables, and functions, as well as PowerShell variables, functions, and imported modules, persist independently in each shell; the two shells do not share a current directory or process-local state. `exit`, a timeout, cancellation, or a reset closes the affected shell, and the next command starts from a clean state.
-- `chat` stays exactly as the host ships it: it has no shell tools, and this bundle only rewrites the shell rows of the other four presets.
+- `chat` stays exactly as the host ships it: it has no shell tools, and this bundle only rewrites the shell rows of the other three presets.
 - On Windows the official persistent terminal panel prefers `pwsh`, then `powershell`. This bundle registers a separate backend named `coreutils-bash`; it does not change the panel's preferred shell.
 
 ### Native file display and preview
@@ -208,23 +208,33 @@ Additional things to keep in mind:
 - Do not hardcode relative-path prefixes: on the same machine, GNU find (through the shim) running `find . -name '*.txt'` printed `./sub/target.txt`, while Coreutils `find .` and `grep -r x .` printed `.\sub\target.txt` and `.\sub\other.log:x`. Prefixes vary with the tool, version, and path arguments, so scripts should normalize path separators explicitly instead of matching a fixed `./` or `.\` prefix.
 - Bash discovered through `PATH` must carry a POSIX emulation marker (`msys-2.0.dll`/`cygwin1.dll` in the candidate's own directory or in its parent's `usr\bin`), so the WSL launcher `C:\Windows\System32\bash.exe` is skipped during PATH discovery; an explicit `bashPath` and the built-in standard-location candidates are not filtered by that marker check. When resolution fails and candidates were skipped, the diagnostic lists them separately.
 
+## Bash availability in the system prompt
+
+When this bundle is enabled, each preset mounts `dsh-coreutils-bash/prompt` (the `coreutils-bash-guidance` row) next to the `bash` tool. It registers a system-prompt section through `ctx.systemPrompt.section()` (name `coreutils-bash:availability`, placed directly after the official `TOOL_BASH` section) that tells the model a native Coreutils Bash executor is mounted, that the `bash` tool is callable, that it is neither WSL nor a translation layer, and when to prefer `bash` versus `pwsh`. An `AGENTS.md` hint is no longer needed to advertise bash.
+
+- The claim is self-validating: it renders only while this bundle's executor (the one exposing the `runtime()` seam) is mounted in that scope and its runtime resolves Bash plus a complete Coreutils directory. When resolution fails, when the mounted provider is the official `bash-local`, or when the preset declares no such capability, the section renders empty and withdraws instead of advertising a tool that cannot run.
+- `standard` / `ptc` claim the one-shot `bash` tool; `minimal` claims only the persistent Bash terminal backend (`coreutils-bash` present in `terminals.listBackends()`).
+- Configurable through `text` (custom copy), `order` (custom placement), `oneShot` / `persistent` (declared capabilities) and `backendType`.
+- Disabling or removing the plugin retires the section with its `retirement` notice.
+
 ## Compatibility
 
-Version 2.6.0 declares range compatibility with DSH **0.4.x**: `engines.dsh` and all five DSH peers use **`^0.4.0-alpha.1`**, not an exact host pin. This accepts `0.4.0` prereleases from alpha.1, stable `0.4.0`, and subsequent stable `0.4.x` patches, excluding `0.3.x` and `0.5.x`. Default SemVer prerelease rules do not admit prereleases at other patch numbers, such as `0.4.1-alpha.1`. **Only `0.4.0-alpha.1` has actually been runtime-tested; a range is not a testing guarantee for future releases.** Development dependencies and the lockfile remain pinned to this tested baseline. Cordis / Schemastery peers remain `~4.2.2-alpha.3` / `~3.20.2-alpha.3`.
+Version 2.7.0 declares range compatibility with the DSH **0.4.1 series**: `engines.dsh` and all six DSH peers (now including `@deepseek-ai/dsh-system-prompt`) use **`^0.4.1-alpha.1`**, with Cordis / Schemastery peers at `~4.3.1-alpha.1` / `~3.21.1-alpha.1`. This accepts prereleases from `0.4.1-alpha.1`, stable `0.4.1`, and later `0.4.x` patches, excluding `0.4.0`, `0.3.x` and `0.5.x`. **The runtime-tested baseline is `0.4.1-alpha.1` (the installed desktop build); a range is not a testing guarantee for future releases.** Development dependencies and the lockfile pin that baseline; local `node_modules` only moves to 0.4.1 after `npm install`.
 
 Evidence and limits:
 
-- The patch mirrors the four official `@deepseek-ai/dsh-web-app@0.4.0-alpha.1` presets, replacing only shell rows. Pinned digests and official fixtures protect every non-shell setting against accidentally losing new tools or instructions through a full configuration override. `chat` is not overridden.
-- It retains the new `progress-updates` in standard/ptc/cordis, removes old `delegation` / `workflowEngine` isolation and `workflow-ptc` / `tool-workflow`, and places subagent tools at the preset top level as upstream now does. Minimal's non-shell settings are unchanged.
+- The patch mirrors the three official `@deepseek-ai/dsh-web-app@0.4.1-alpha.1` presets (standard / ptc / minimal), replacing only shell rows. Pinned digests and official fixtures protect every non-shell setting against losing new tools or instructions through a full configuration override. `chat` is not overridden; 0.4.1 removed the built-in `cordis` preset, so this bundle no longer overrides `preset-cordis` (the Loader warns about and skips overrides of a removed row).
+- It follows the 0.4.1 layout: `ptc` is the default agent mode (order 1), `standard` is the legacy mode (order 3, `availability: legacy`), and `minimal` is `availability: hidden`. Both agent presets carry the explicit `tool-cua` row (`exposedTool: cua_run_code` for standard, `cua` for ptc), and `ptc` keeps `tool-registry-ptc`, `tool-cordis` and the conditionally enabled `tool-plugin-market`.
 - The executor continues delegating sandbox and lifecycle handling to official `SandboxBashExecutor`; the terminal uses official `BashTerminalBackend`'s PTY factory. Mock tests cover environment injection, fail-closed behavior, cancellation, background work, and terminal startup seams.
-- `npm run test:matrix` installs isolated, same-version `0.4.0-alpha.1` dependencies. Separate scripts exercise actual local Bash/Coreutils, PowerShell, and native file-result protocols. Mock tests create no live PTY and are not Windows ACL sandbox end-to-end acceptance; protocol tests do not establish GUI or profile-installation verification.
+- `npm run test:matrix` installs isolated, same-version `0.4.1-alpha.1` dependencies. Separate scripts exercise actual local Bash/Coreutils, PowerShell, and native file-result protocols. Mock tests create no live PTY and are not Windows ACL sandbox end-to-end acceptance; protocol tests do not establish GUI or profile-installation verification.
 - Installation no longer refuses a host just because it advances within the range. Since the patch replaces complete official preset configurations, changed interfaces or non-shell settings may still require migration. Run structural and execution-chain checks after upgrades. The checker is a development diagnostic, not an automatically executed installation gate.
 
-- DSH in the `^0.4.0-alpha.1` range: use this repository's 2.6.0, or that npm version after publication.
-- DSH `0.3.0-rc.1`–`0.3.0-rc.5`: pin `dsh-coreutils-bash@2.5.0`; the new full preset overrides in 2.6.0 are not intended for older hosts.
+- DSH in the `^0.4.1-alpha.1` range (including `0.4.1-alpha.1`): use this repository's 2.7.0, or that npm version after publication.
+- DSH `0.4.0-alpha.1`–`0.4.0`: stay on `dsh-coreutils-bash@2.6.0`; the 2.7.0 preset patch is written for the 0.4.1 layout and is not intended for 0.4.0 hosts.
+- DSH `0.3.0-rc.1`–`0.3.0-rc.5`: pin `dsh-coreutils-bash@2.5.0`.
 - Still on DSH `0.2.3-alpha.3`: pin `dsh-coreutils-bash@2.1.0`.
 
-To audit a new host, fetch it with `npm pack @deepseek-ai/dsh-web-app@<target-version>`, extract it, and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. The manifest version is detected; an explicit `--version` must match it. In-range releases pass when their actual structure matches the baseline, without an exact allowlist; shell-contract or non-shell drift still fails. Without `--upstream`, only the pinned `0.4.0-alpha.1` baseline is checked: `--version` cannot relabel that fixture as a future release. Structural checks do not validate execution interfaces; also review upgrade guides and run execution-chain tests.
+To audit a new host, fetch it with `npm pack @deepseek-ai/dsh-web-app@<target-version>`, extract it, and run `node scripts/parse-patch.mjs --upstream <extracted-package-directory>`. The manifest version is detected; an explicit `--version` must match it. In-range releases pass when their actual structure matches the baseline, without an exact allowlist; shell-contract or non-shell drift still fails. Without `--upstream`, only the pinned `0.4.1-alpha.1` baseline is checked: `--version` cannot relabel that fixture as a future release. Structural checks do not validate execution interfaces; also review upgrade guides and run execution-chain tests.
 
 ## Development
 
@@ -235,23 +245,23 @@ npm ci
 npm test
 npm run test:runtime
 npm run test:pwsh
-npm run test:matrix   # optional: install isolated 0.4.0-alpha.1 dependencies online and test executor/terminal seams
+npm run test:matrix   # optional: install isolated 0.4.1-alpha.1 dependencies online and test executor/terminal seams
 npm run test:native   # optional: verify the installed DSH's native file-result protocol
 ```
 
-`npm test` runs `scripts/test-unit.mjs`, `scripts/test-executor.mjs`, `scripts/test-patch.mjs`, `scripts/test-compatibility.mjs`, and `scripts/parse-patch.mjs`: it checks presets, uses simulated host processes to exercise argv, environment, sandbox denials, cancellation, background jobs, and persistent terminal startup, and verifies finite version ranges and embedded official fixtures. `npm run test:runtime` and `npm run test:pwsh` run actual Bash/Coreutils and PowerShell; they are not OS sandbox end-to-end tests, and `test:pwsh` skips with exit code 0 when no `pwsh.exe` is found.
+`npm test` runs `scripts/test-unit.mjs`, `scripts/test-executor.mjs`, `scripts/test-prompt.mjs`, `scripts/test-patch.mjs`, `scripts/test-compatibility.mjs`, and `scripts/parse-patch.mjs`: it checks presets, uses simulated host processes to exercise argv, environment, sandbox denials, cancellation, background jobs, and persistent terminal startup, and verifies finite version ranges and embedded official fixtures. `npm run test:runtime` and `npm run test:pwsh` run actual Bash/Coreutils and PowerShell; they are not OS sandbox end-to-end tests, and `test:pwsh` skips with exit code 0 when no `pwsh.exe` is found.
 
 - `scripts/test-unit.mjs` — unit checks for `PATH` casing and environment rewriting (overriding caller markers without mutating the input object), GNU find shim content validation/isolated cache/refresh/staging cleanup, renamed PATH directories and `coreutils.exe` distribution-marker discovery, quoted and relative configuration normalization, fail-closed handling of invalid paths and providers, and terminal default arguments.
 - `scripts/test-executor.mjs` — simulated-host tests for full-access/restricted argv and policy, rejection of direct-argv bypass, fail-closed behavior, runner-failure precedence, cancellation, background read/kill, and the persistent terminal startup path (no live PTY is created). It also covers `program` reporting the configured bash, runtime-cache revalidation after a required utility is removed or configuration changes, defaults for partial raw terminal configuration, and terminal enum, `backendType`, and read-bound validation.
 - `scripts/parse-patch.mjs` — checks shell rows and complete non-shell settings against the pinned baseline or an in-range `--upstream` package; rejects out-of-range versions and structural drift.
 - `scripts/test-patch.mjs` — tests matching in-range structures, out-of-range rejection, drift, isolation, backend pairing, and invalid arguments. Relabelled fixture manifests test range handling, not actual future releases.
-- `scripts/test-compatibility.mjs` — verifies the 0.4 engine/peer ranges, prerelease rules, exclusion of 0.3/0.5, and framework ranges; run by `npm test`.
+- `scripts/test-compatibility.mjs` — verifies the 0.4.1 engine/peer ranges, prerelease rules, exclusion of 0.3/0.5, and framework ranges; run by `npm test`.
 - `scripts/test-matrix.mjs` — (`npm run test:matrix`) installs isolated dependencies for the audited host, checks that DSH versions are not mixed, then runs executor/terminal mock tests; it does not modify workspace dependencies or create a live PTY.
-- File-tool checks reject changed switches, replaced/duplicated/removed official tools, and upstream drift. `npm run test:native` verifies file-result protocols using the current DSH's official modules, still pinned to the tested `0.4.0-alpha.1` baseline. It is not an installation gate, UI screenshot, or installed-plugin acceptance test. A new host needs a protocol audit and updated test baseline; version mismatches fail explicitly.
+- File-tool checks reject changed switches, replaced/duplicated/removed official tools, and upstream drift. `npm run test:native` verifies file-result protocols using the current DSH's official modules, still pinned to the tested `0.4.1-alpha.1` baseline. It is not an installation gate, UI screenshot, or installed-plugin acceptance test. A new host needs a protocol audit and updated test baseline; version mismatches fail explicitly.
 - `scripts/test-resolve.mjs` — (`npm run test:runtime`) resolves the local runtime and really executes Bash/Coreutils, GNU find, and the WSL guard; it also uses `cygpath -w` to confirm that `command -v ls` really lands in the resolved Coreutils directory.
 - `scripts/test-pwsh.mjs` — (`npm run test:pwsh`) native PowerShell smoke test; skipped when no usable `pwsh.exe` exists.
 - `scripts/probe.mjs` — probes Bash, Coreutils, GNU find, and other commands inside the resolved runtime environment and prints JSON; supports `DSH_BASH_PATH` and `DSH_COREUTILS_BIN`.
-- `scripts/load-installed.mjs` — resolves and imports `dsh-coreutils-bash/executor` and `dsh-coreutils-bash/terminal` from an installed profile for an export smoke check; usage `node scripts/load-installed.mjs <profile-directory>`, or set `DSH_PROFILE_DIR` first.
+- `scripts/load-installed.mjs` — resolves and imports `dsh-coreutils-bash/executor`, `dsh-coreutils-bash/terminal` and `dsh-coreutils-bash/prompt` from an installed profile for an export smoke check; usage `node scripts/load-installed.mjs <profile-directory>`, or set `DSH_PROFILE_DIR` first.
 
 ## License
 

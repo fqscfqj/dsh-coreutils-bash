@@ -1,15 +1,17 @@
-# Web presets mirror @deepseek-ai/dsh-web-app 0.4.0-alpha.1 outside the intentionally
+# Web presets mirror @deepseek-ai/dsh-web-app 0.4.1-alpha.1 outside the intentionally
 # replaced shell rows. The Loader replaces each preset config in full, so all non-shell
-# settings follow the official release: standard, ptc, and cordis add progress-updates;
-# the workflow rows and delegation isolation are gone; delegation tools are direct rows.
-# The official minimal preset is unchanged; this bundle still replaces both persistent
-# backends below with Coreutils Bash and the native pwsh dialect. Check the overrides
-# with scripts/parse-patch.mjs.
+# settings follow the official release: ptc is the default agent mode (order 1), standard
+# is the legacy mode (order 3, availability legacy) and minimal is hidden; the built-in
+# cordis preset is gone, so its override row is dropped; both agent presets carry the
+# explicit tool-cua row. This bundle still replaces both persistent backends below with
+# Coreutils Bash and the native pwsh dialect, and adds the coreutils-bash-guidance prompt
+# row beside the bash tool so the system prompt states that Bash is callable. Check the
+# overrides with scripts/parse-patch.mjs.
 
 # Keep the root sandbox executor available for permission-presets, which mounts
 # in the root context and requires ctx.shell. Preset-local shell isolation below
-# still replaces the executor used by standard, ptc, and cordis agents.
-# dsh-base 0.4.0-alpha.1 still declares pwsh-sandbox; the experimental terminal
+# still replaces the executor used by the standard and ptc agents.
+# dsh-base 0.4.1-alpha.1 still declares pwsh-sandbox; the experimental terminal
 # bundle still provides the optional-persistent-terminals group targeted below.
 - id: pwsh-sandbox
   name: '@deepseek-ai/dsh-pwsh-sandbox'
@@ -28,7 +30,8 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: standard
-    order: 1
+    order: 3
+    availability: legacy
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -76,6 +79,11 @@
               graceMs: 3000
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
+          - id: coreutils-bash-guidance
+            name: 'dsh-coreutils-bash/prompt'
+            config:
+              oneShot: true
+              persistent: false
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
       - id: tool-fs-search
@@ -84,6 +92,10 @@
           sampleOverCapGlobResults: false
       - id: tool-jobs
         name: '@deepseek-ai/dsh-tool-jobs'
+      - id: tool-cua
+        name: '@deepseek-ai/dsh-tool-cua'
+        config:
+          exposedTool: cua_run_code
       - id: tool-schedule
         name: '@deepseek-ai/dsh-tool-schedule'
       - id: skill-filesystem
@@ -179,7 +191,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: ptc
-    order: 3
+    order: 1
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -227,6 +239,11 @@
               graceMs: 3000
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
+          - id: coreutils-bash-guidance
+            name: 'dsh-coreutils-bash/prompt'
+            config:
+              oneShot: true
+              persistent: false
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
       - id: tool-fs-search
@@ -235,6 +252,10 @@
           sampleOverCapGlobResults: false
       - id: tool-jobs
         name: '@deepseek-ai/dsh-tool-jobs'
+      - id: tool-cua
+        name: '@deepseek-ai/dsh-tool-cua'
+        config:
+          exposedTool: cua
       - id: tool-schedule
         name: '@deepseek-ai/dsh-tool-schedule'
       - id: skill-filesystem
@@ -304,6 +325,8 @@
           searchTimeoutMs: 60000
       - id: tool-registry-ptc
         name: '@deepseek-ai/dsh-tool-registry-ptc'
+      - id: tool-cordis
+        name: '@deepseek-ai/dsh-tool-cordis'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
       - id: tool-document
@@ -313,13 +336,14 @@
         disabled: !!js "!ctx.get('profileContext')"
       - id: tool-plugin-market
         name: '@deepseek-ai/dsh-plugin-market/tools'
-        disabled: true
+        disabled: !!js "!ctx.get('profileContext')"
 
 - id: preset-minimal
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: minimal
     order: 4
+    availability: hidden
     plugins:
       - id: persona
         name: '@deepseek-ai/dsh-persona'
@@ -380,145 +404,8 @@
               backendType: coreutils-pwsh
               timeoutMs: 300000
               description: Run commands in a persistent PowerShell shell; current directory and variables persist across calls for this agent.
-
-- id: preset-cordis
-  name: '@deepseek-ai/dsh-agent-preset'
-  config:
-    id: cordis
-    order: 5
-    plugins:
-      - id: persona
-        name: '@deepseek-ai/dsh-persona'
-        config:
-          prefix: >-
-            You are a coding agent powered by the {{model}} model.
-            You help the user customize DeepSeek Harness itself.
-      - id: progress-updates
-        name: '@deepseek-ai/dsh-progress-updates'
-      - id: agent-instructions
-        name: '@deepseek-ai/dsh-agent-instructions'
-        config:
-          maxBytes: 65536
-      - id: time-context
-        name: '@deepseek-ai/dsh-time-context'
-      - id: pwsh-shell
-        name: cordis:group
-        group: true
-        isolate:
-          shell: true
-        config:
-          - id: preset-pwsh-sandbox
-            name: '@deepseek-ai/dsh-pwsh-sandbox'
+          - id: coreutils-bash-guidance
+            name: 'dsh-coreutils-bash/prompt'
             config:
-              cwd: !!js process.cwd()
-              timeoutMs: 120000
-              maxTimeoutMs: 600000
-              maxOutputBytes: 64000
-              maxSpillBytes: 67108864
-              graceMs: 3000
-          - id: preset-tool-pwsh
-            name: '@deepseek-ai/dsh-tool-pwsh'
-      - id: coreutils-bash-shell
-        name: cordis:group
-        group: true
-        isolate:
-          shell: true
-        config:
-          - id: coreutils-bash-sandbox
-            name: 'dsh-coreutils-bash/executor'
-            config:
-              cwd: !!js process.cwd()
-              timeoutMs: 120000
-              maxTimeoutMs: 600000
-              maxOutputBytes: 64000
-              maxSpillBytes: 67108864
-              graceMs: 3000
-          - id: tool-bash
-            name: '@deepseek-ai/dsh-tool-bash'
-      - id: tool-fs
-        name: '@deepseek-ai/dsh-tool-fs'
-      - id: tool-fs-search
-        name: '@deepseek-ai/dsh-tool-fs-search'
-        config:
-          sampleOverCapGlobResults: false
-      - id: tool-jobs
-        name: '@deepseek-ai/dsh-tool-jobs'
-      - id: tool-schedule
-        name: '@deepseek-ai/dsh-tool-schedule'
-      - id: command-goal
-        name: '@deepseek-ai/dsh-command-goal'
-      - id: tool-goal
-        name: '@deepseek-ai/dsh-tool-goal'
-      - id: planning
-        name: cordis:group
-        group: true
-        isolate:
-          planMode: true
-        config:
-          - id: plan-mode
-            name: '@deepseek-ai/dsh-plan-mode'
-            config:
-              section: *plan-mode-instructions
-      - id: compaction
-        name: cordis:group
-        group: true
-        isolate:
-          compaction: true
-          toolResultPruner: true
-        config:
-          - id: compaction-basic
-            name: '@deepseek-ai/dsh-compaction-basic'
-          - id: command-compact
-            name: '@deepseek-ai/dsh-command-compact'
-          - id: tool-result-pruner
-            name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
-            config:
-              thresholdChars: 8192
-              headChars: 4096
-              tailChars: 1024
-      - id: tool-subagent-control
-        name: '@deepseek-ai/dsh-tool-subagent-control'
-        config:
-          interrupt: false
-      - id: tool-subagent
-        name: '@deepseek-ai/dsh-tool-subagent'
-        config:
-          provider: spawn
-          toolName: subagent
-          modelSelection: true
-          modelDiscovery: true
-      - id: tool-subagent-fork
-        name: '@deepseek-ai/dsh-tool-subagent'
-        config:
-          provider: fork
-          toolName: subagent_fork
-      - id: tool-ask-user
-        name: '@deepseek-ai/dsh-tool-ask-user'
-      - id: tool-todo
-        name: '@deepseek-ai/dsh-tool-todo'
-        config:
-          allowParallelInProgress: true
-      - id: tool-web
-        name: '@deepseek-ai/dsh-tool-web'
-        config:
-          fetch: true
-          searchTimeoutMs: 60000
-      - id: tool-cordis
-        name: '@deepseek-ai/dsh-tool-cordis'
-      - id: skill-filesystem
-        name: '@deepseek-ai/dsh-skill-filesystem'
-        config:
-          customSkillDirs:
-            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
-      - id: tool-skill
-        name: '@deepseek-ai/dsh-tool-skill'
-        config:
-          excludedSkills: [official-plugins, personalized-pages]
-      - id: present
-        name: '@deepseek-ai/dsh-tool-present'
-      - id: tool-plugin-manager
-        name: '@deepseek-ai/dsh-plugin-manager/tools'
-        disabled: !!js "!ctx.get('profileContext')"
-      - id: tool-plugin-market
-        name: '@deepseek-ai/dsh-plugin-market/tools'
-        disabled: !!js "!ctx.get('profileContext')"
+              oneShot: false
+              persistent: true

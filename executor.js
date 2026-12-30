@@ -61,12 +61,17 @@ export class CoreutilsBashExecutor extends SandboxBashExecutor {
     return super.executeArgv(spec, bashCommandArgv(this.runtime(), spec.command), onStarted)
   }
 
-  // Reuse the shipped 0.4.0-alpha.1 execution seams without reimplementing lifecycle
-  // or sandbox result classification. Re-audit these hooks on host upgrades.
-  spawnSpec(spec, argv, stdoutMaxBytes, signal) {
-    const spawn = super.spawnSpec(spec, argv, stdoutMaxBytes, signal)
-    return { ...spawn, env: runtimeEnvironment(this.runtime(), spawn.env) }
-  }
+ // Reuse the shipped 0.4.0-alpha.1 execution seams without reimplementing lifecycle
+ // or sandbox result classification. Re-audit these hooks on host upgrades.
+  // Reuse the shipped execution seams without reimplementing lifecycle or sandbox
+  // result classification. 0.4.1 moved this seam into the shared local executor as
+  // spawnSpec(spec, argv, signal); 0.4.0 declared (spec, argv, stdoutMaxBytes, signal).
+  // Forward exactly what the host base declares so both arities keep working.
+  spawnSpec(spec, argv, ...rest) {
+    const base = super.spawnSpec
+    const spawn = base.length >= 4 ? base.call(this, spec, argv, ...rest) : base.call(this, spec, argv, rest[0])
+   return { ...spawn, env: runtimeEnvironment(this.runtime(), spawn.env) }
+ }
 
   confine(command, policy, signal) {
     return this.ctx.sandbox.confine(bashCommandArgv(this.runtime(), command), policy, signal)
